@@ -85,7 +85,7 @@
           "version": 3,
           "knobType": "FilmStrip",
           "filmStrip": "pill_style.png",
-          "numFrames": 10,
+          "numFrames": 13,
           "invert": false,
           "dragOrientation": "Vertical",
           "handleName": "Data"
@@ -1756,7 +1756,10 @@
      "Reggae/Dub",
      "Funk",
      "Retro Game",
-     "Modern Game"
+     "Cinematic",
+     "Afrobeats",
+     "Reggaeton",
+     "UK Garage"
     ]
    },
    {

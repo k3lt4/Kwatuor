@@ -241,7 +241,10 @@ constexpr StyleShape kStyleShape[kNumStyles] = {
     {{ 85,  25, 60}, {30,  0, 30}},   // Reggae/Dub: a round bass, short chops
     {{ 40,  30, 45}, { 5,  0, 10}},   // Funk: everything tight
     {{ 50,  45, 50}, { 0,  0, 10}},   // Retro Game
-    {{ 80, 100, 75}, {30, 20, 40}},   // Modern Game: long and flowing
+    {{ 80, 100, 75}, {30, 20, 40}},   // Cinematic: long and flowing
+    {{ 55,  35, 50}, {10,  0, 15}},   // Afrobeats: a bouncing bass, short chords
+    {{ 70,  90, 50}, {20, 10, 15}},   // Reggaeton: a full bass, held chords
+    {{ 55,  40, 50}, {15,  0, 15}},   // UK Garage: organ stabs
 };
 
 constexpr const char* kNameFirst[32] = {"Slow", "Fast", "Loud", "Soft", "Deep", "High", "Low", "Dark", "Warm", "Cool", "Wild", "Lazy", "Dry", "Wet", "Raw", "Fat",
@@ -806,7 +809,7 @@ private:
         info.name         = "Kwatuor";
         info.vendor       = "Kelta";   // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);   // must match plugin.json "uid"
-        info.version      = 800;    // 0.8.0.0
+        info.version      = 900;    // 0.9.0.0
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;

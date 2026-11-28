@@ -317,7 +317,7 @@ int main(int, char** argv)
         const float dens = norm("Bass Density"), drumGateFree = norm("Drums Density");
         setp("Fav Edit", 1.0f); press("F1 Remove"); setp("Fav Edit", 0.0f);   // room for one more Fav
         setp("Style", 0.0f);
-        setp("Style", 1.0f / 9.0f);   // House
+        setp("Style", 1.0f / 12.0f);   // House
         check(pct("Bass Gate") == 60 && pct("Chords Gate") == 100 && pct("Melody Long Notes") == 25, "House brings its Gate and Long Notes");
         setp("Bass Gate", 0.5f);
         press("Fav Add");
@@ -325,10 +325,10 @@ int main(int, char** argv)
         setp("Style", 0.0f);          // Techno
         check(pct("Bass Gate") == 35 && pct("Chords Gate") == 30 && pct("Chords Long Notes") == 0 && pct("Melody Long Notes") == 5, "Techno brings its Gate and Long Notes");
         check(norm("Bass Density") == dens && norm("Drums Density") == drumGateFree, "a style change leaves Density alone");
-        setp("Style", 6.0f / 9.0f);   // Reggae/Dub
+        setp("Style", 6.0f / 12.0f);   // Reggae/Dub
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "and so does the next style");
         press("F1 Recall"); run(400);
-        check(std::fabs(norm("Style") - 1.0f / 9.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
+        check(std::fabs(norm("Style") - 1.0f / 12.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
         press("Undo"); run(400);
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "Undo of the recall brings back the knobs as they were");
     }

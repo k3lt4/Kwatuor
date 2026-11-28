@@ -31,7 +31,7 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 | Quadrant | push | Re-roll that track (the shaking K badge marks it). Its pad keeps its pattern (at another size) for a variation and gets a new pattern for a new idea |
 | Centre | push | The big shaking K: re-roll all four tracks |
 | Name plate | switch | In each quadrant's corner: that track On or off. Off = the track sends nothing, and its pad is washed out |
-| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Modern Game | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
+| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
 | Length | 1, 2, 4, 8 bars | Pattern length |
 | Key | C..B | Root note. Tap the black KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lens in the cap flashes |
 | Scale | 20 scales | Major by default |

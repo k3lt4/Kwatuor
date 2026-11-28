@@ -296,7 +296,8 @@ int main(int argc, char** argv)
         std::printf("  last melody note is a tone of its chord   %5.1f %%  (>= 95)        %s\n", pct(lastTone, patterns), verdict(pct(lastTone, patterns) >= 95.0));
         std::printf("    its root or third                       %5.1f %%  (>= 80)        %s\n", pct(lastRest, patterns), verdict(pct(lastRest, patterns) >= 80.0));
         std::printf("    a semitone above a note of the chord    %5ld    (0)            %s\n", lastGrates, verdict(lastGrates == 0));
-        if (style == kTechno) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (<= 20)        %s\n", away, verdict(away <= 20.0));
+        // Techno moves less than the others but does move: an occasional change at the default Harmony.
+        if (style == kTechno) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (20..45)       %s\n", away, verdict(away >= 20.0 && away <= 45.0));
         else if (move >= 0.4f) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (40..75)       %s\n", away, verdict(away >= 40.0 && away <= 75.0));
         else std::printf("  bars 2..4 away from the tonic chord       %5.1f %%\n", away);
         std::printf("  bass on the new root on the downbeat      %5.1f %%  (100)          %s   (%ld bars)\n", pct(changedRoot, changed), verdict(changedRoot == changed), changed);
@@ -317,7 +318,7 @@ int main(int argc, char** argv)
             if (style == kTechno && (tr == kBass || tr == kChords)) std::printf("                               Cmplx 35      %5.2f\n", d35);
             else std::printf("                               Cmplx 35      %5.2f    (>= 2)         %s\n", d35, verdict(d35 >= 2.0));
         }
-        const int needRhythms = (style == kTechno || style == kModernGame) ? 3 : 50;
+        const int needRhythms = (style == kTechno || style == kCinematic) ? 3 : 50;
         std::printf("  distinct bass bar rhythms in 500 ideas    %5zu    (>= %d)%s       %s\n", bassRhythms.size(), needRhythms, needRhythms < 10 ? " " : "", verdict((int)bassRhythms.size() >= needRhythms));
         std::printf("  distinct kick+snare bars in 500 ideas     %5zu    (>= 6)         %s\n", beats.size(), verdict(beats.size() >= 6));
         std::printf("  8 bars: bars 5..8 differ from 1..4        %5.1f %%  (>= 90)        %s\n", pct(differ8, ideas8), verdict(pct(differ8, ideas8) >= 90.0));

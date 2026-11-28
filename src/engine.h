@@ -33,7 +33,7 @@ constexpr int kDrumPads = 8;                          // A1 kick, A2 snare, A3 c
 
 enum Role { kDrums = 0, kBass, kChords, kMelody, kNumRoles };   // also the track index
 enum Type { kLoop = 0, kDrone, kNumTypes };
-enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kModernGame, kNumStyles };
+enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kCinematic, kAfrobeats, kReggaeton, kGarage, kNumStyles };
 
 // What a step asks of the resolve pass that runs once the mosaic is put together (generateIdea).
 enum StepFlag : uint8_t
@@ -185,15 +185,15 @@ struct StyleDef
 
 inline const StyleDef kStyles[kNumStyles] = {
 // Techno is the hard kind: kick on every beat, hats off the beat, a rolling root-note bass between the kicks,
-// one chord stab, a repeating 1/16 hook, no chord changes to speak of.
+// a syncopated chord stab with its seventh on top, a repeating 1/16 hook, few chord changes unless Harmony is turned up.
 {"Techno",
  {{"9000900090009000", "9000900090009020", "9000900090029000"},
   {"0000600000006000", "0000000000006000", "0000600000006020"},
   "6404640464046404", "0080008000800080", 1, 0.0f, 0.0f, 1.3f, {1, 0, 0, 4, 3},
   {row("0000700000007000"), euc(3, 16, 1, 3), euc(3, 8, 2, 6), euc(3, 8, 2, 6)}, true},
  {{"0888088808880888", "0092009200920092", "0078007800780078"}, {80, 8, 6, 0, 4, 2}, 0.0f, 0.9f, kBanKick, {0.7f, 0.7f, 0.7f}, true},
- {0.1f, {0, 0, 0, 0, 2, 2, 0, 3, 2, 0, 0, 0}, true, kColOct, 0.0f, 0.8f, kVoPlane, {0, 2, 1, 3}},
- "0000003000000600", "7070770770707707", 7, false, "7545654575456545", {1, 0, 1, 4}, {3, 1, 0}, 0.5f, 0.15f, 0},
+ {0.5f, {0, 0, 0, 0, 2, 2, 0, 3, 2, 0, 0, 0}, true, kCol7, 0.0f, 0.8f, kVoPlane, {0, 1, 3, 2}},
+ "0006008000060080", "7070770770707707", 7, false, "7545654575456545", {1, 0, 1, 4}, {3, 1, 0}, 0.5f, 0.15f, 0},
 {"House",
  {{"9000900090009000", "9000900090009030", "9000900090039000"},
   {"0000900000009000", "0000900000009020", "0000900100009001"},
@@ -260,9 +260,9 @@ inline const StyleDef kStyles[kNumStyles] = {
  {{"9000907090009070", "9080908090809080", "9007009090070090"}, {45, 20, 25, 8, 0, 2}, 0.0f, 0.2f, kLockKick, {0.9f, 0.9f, 0.9f}, false},
  {0.8f, {3, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1, 2}, false, kColOct, 0.6f, 0.0f, kVoArp, {0, 1, 2, 3}},
  "9080908090809080", "9079009790970700", 5, true, "7555755575557555", {4, 3, 1, 0}, {3, 1, 2}, 0.8f, 0.3f, 0},
-// Modern game (cinematic, hybrid orchestral): half-time drums with a ticking hat, a pulsing root-note ostinato
+// Cinematic (hybrid orchestral): half-time drums with a ticking hat, a pulsing root-note ostinato
 // in the bass, one long wide chord a bar, a sparse slow tune, harmony that moves now and then.
-{"Modern Game",
+{"Cinematic",
  {{"9000000000600020", "9009009009009000", "9000000000090600"},
   {"0000000090000000", "0000000090000020", "0000000090000200"},
   "6252625262526252", "0000000000000000", 0, 0.05f, 0.0f, 1.0f, {1, 4, 0, 2, 0},
@@ -270,6 +270,36 @@ inline const StyleDef kStyles[kNumStyles] = {
  {{"9080908090809080", "9686968696869686", "9000000000600020"}, {80, 8, 8, 2, 2, 0}, 0.0f, 0.9f, kLockKick, {0.6f, 0.6f, 0.6f}, true},
  {0.5f, {0, 1, 0, 0, 2, 0, 0, 0, 3, 3, 0, 0}, true, kCol9, 0.0f, 0.6f, kVoSpread, {0, 2, 1, 3}},
  "9000000000200000", "9000006000700300", 8, true, "8454645474546454", {3, 3, 1, 1}, {3, 1, 0}, 0.9f, 0.7f, 0},
+// Afrobeats: a kick that leans off the beat, a rim on the three-three-two, a shaker in 1/16s, a bouncing bass
+// that lands with the kick, short bright chords on the same figure, a sparse syncopated tune.
+{"Afrobeats",
+ {{"9000000090030000", "9003000090000300", "9000009000900000"},
+  {"0009006000090060", "0002900200029002", "0009002000090020"},
+  "9484948494849484", "0000002000000030", 1, 0.08f, 0.0f, 1.0f, {2, 3, 1, 1, 1},
+  {row("0060000600000600"), euc(5, 16, 2, 5), euc(3, 8, 2, 5), euc(3, 8, 2, 5)}, true},
+ {{"9007000090070000", "9000060090600070", "9007007000900700"}, {50, 15, 20, 8, 4, 3}, 0.3f, 0.3f, kLockKick, {2.0f, 1.5f, 1.0f}, true},
+ {0.7f, {3, 3, 2, 1, 0, 0, 1, 0, 0, 2, 2, 3}, false, kCol7, 0.2f, 0.0f, kVoWindow, {0, 1, 2, 3}},
+ "9007006000070060", "7007007000700300", 6, false, "8463847384638473", {2, 2, 2, 2}, {3, 2, 1}, 0.7f, 0.4f, 4},
+// Reggaeton: the dembow, a kick on every beat and the snare on the 1/16 before and the 1/8 after the next one,
+// a bass with the kick, one chord a bar with a pluck, a short hook that repeats and follows the chords.
+{"Reggaeton",
+ {{"9000900090009000", "9000900090009030", "9000900090029000"},
+  {"0009009000090090", "0009009000090092", "0019009000190090"},
+  "8040804080408040", "0000000000000020", 0, 0.0f, 0.0f, 0.9f, {3, 2, 1, 2, 1},
+  {row("0000007000000070"), euc(3, 16, 1, 3), euc(3, 8, 1, 4), euc(3, 8, 1, 4)}, true},
+ {{"9030207090302070", "9000700090207030", "9003006090030060"}, {70, 8, 12, 5, 3, 2}, 0.15f, 0.5f, kLockKick, {3.0f, 2.0f, 1.0f}, true},
+ {0.6f, {1, 3, 2, 0, 1, 0, 0, 0, 0, 2, 1, 3}, true, kColOct, 0.0f, 0.0f, kVoWindow, {0, 1, 2, 3}},
+ "9000003090000030", "7070070070700700", 5, true, "9353735393537353", {3, 2, 2, 1}, {3, 1, 1}, 0.6f, 0.25f, 0},
+// UK garage (two-step): a kick that skips the second and fourth beats, the snare on them, shuffled hats,
+// a sub bass that plays round the kick, organ stabs off the beat, a chopped tune. It brings its own swing.
+{"UK Garage",
+ {{"9000000000900000", "9000000600900000", "9000000000900300"},
+  {"0000900000009000", "0000900200009002", "0100900000019000"},
+  "5282528252825283", "0030000000300000", 1, 0.12f, 0.2f, 1.0f, {2, 0, 3, 2, 1},
+  {row("0000700100007001"), euc(5, 16, 1, 4), euc(3, 16, 1, 3), euc(2, 16, 0, 2)}, false},
+ {{"9000207000900730", "0090007020900070", "9007000090200700"}, {50, 20, 12, 6, 6, 6}, 0.4f, 0.2f, kDodgeKick, {2.5f, 1.5f, 1.0f}, false},
+ {0.6f, {2, 3, 0, 0, 2, 0, 2, 0, 2, 1, 0, 0}, false, kCol9, 0.3f, 0.0f, kVoPlane, {0, 1, 3, 2}},
+ "0070020070020060", "7003007000730070", 6, false, "6384638463846384", {2, 2, 2, 2}, {2, 2, 1}, 0.9f, 0.5f, 16},
 };
 
 // Closed hat loudness by position in the beat, one row per accent habit:
@@ -637,7 +667,7 @@ inline void finishStep(Step& st, int velocity, float gate)
 // A row pad is decided per step by the caller; here only the Euclidean pads.
 // The rotation is moved on until the line stays off the downbeat and off the backbeat, then
 // Density reveals the candidates one by one in a fixed order (prio), so the line is nested.
-inline uint16_t percLine(const PercDef& pd, const char* snareRow, int rot, const float prio[kStepsPerBar], float density, int more, uint16_t& candidates)
+inline uint16_t percLine(const PercDef& pd, const char* snareRow, int rot, const float prio[kStepsPerBar], float density, int more, uint16_t taken, uint16_t& candidates)
 {
     candidates = 0;
     if (pd.row || pd.eN == 0) return 0;
@@ -651,8 +681,9 @@ inline uint16_t percLine(const PercDef& pd, const char* snareRow, int rot, const
     }
     int n = 0;
     for (int pos = 0; pos < kStepsPerBar; ++pos)
-        if (euclid(pos % pd.eN, pd.eK, pd.eN, best)) { candidates |= (uint16_t)(1u << pos); ++n; }
-    const int count = clampi(pd.lo + iround(density * (float)(pd.hi - pd.lo)) + more, 0, n);
+        if (euclid(pos % pd.eN, pd.eK, pd.eN, best) && !(taken >> pos & 1)) { candidates |= (uint16_t)(1u << pos); ++n; }
+    // The count grows slowly at first: a beat at middling Density has a few percussion hits, not a carpet of them.
+    const int count = clampi(pd.lo + iround(density * density * (float)(pd.hi - pd.lo)) + more, 0, n);
     uint16_t plays = 0;
     for (int pos = 0; pos < kStepsPerBar; ++pos)
     {
@@ -701,13 +732,17 @@ inline void generateDrums(Pattern& p, uint32_t seed, uint32_t anchor, const Sett
     const char* snareRow = dd.snare[snareVar];
     const char* kickRow = dd.kick[plan.form.kickVar % 3];
 
-    uint16_t percPlays[4] = {}, percCand[4] = {};
+    // One percussion sound a step: a line only takes the steps the lines before it left free.
+    uint16_t percPlays[4] = {}, percCand[4] = {}, taken = 0;
     for (int j = 0; j < 4; ++j)
     {
         const int rot = a.range(0, kStepsPerBar - 1);
         float prio[kStepsPerBar];
         for (float& v : prio) v = a.uni();
-        percPlays[j] = percLine(dd.perc[j], snareRow, rot, prio, d, 0, percCand[j]);
+        if (dd.perc[j].row)
+            for (int pos = 0; pos < kStepsPerBar; ++pos) taken |= (uint16_t)((dd.perc[j].row[pos] > '0') << pos);
+        percPlays[j] = percLine(dd.perc[j], snareRow, rot, prio, d, 0, taken, percCand[j]);
+        taken |= percCand[j];
     }
 
     // Closed hats come in by tiers: Density lowers the bar a weight has to clear, and that alone says how many
