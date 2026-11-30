@@ -8,9 +8,9 @@ big K in the middle to re-roll all four. An idea can be played as an intro, a ve
 Needs MPC OS 3.10.1 or later with External plugins enabled (Preferences, Enhancements (Beta)).
 Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not been tried. **4/4 only.**
 
-![Main page](docs/main.png)
+![Main page](docs/kwatuor-main.png)
 
-![Drums page](docs/drums.png)
+![Drums page](docs/kwatuor-drums.png)
 
 ## Setup on the MPC
 
