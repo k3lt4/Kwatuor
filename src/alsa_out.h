@@ -124,14 +124,22 @@ public:
         ev.data.note.channel = (uint8_t)channel;
         ev.data.note.note = (uint8_t)note;
         ev.data.note.velocity = (uint8_t)(on ? velocity : 0);
-        output_(seq_, &ev);   // non-blocking: a full buffer drops the event rather than hold up the audio thread
+        // Non-blocking, so the audio thread is never held up. A full buffer is emptied and the event tried once more;
+        // if it still does not fit it is lost, and counted.
+        int result = output_(seq_, &ev);
+        if (result < 0) { drain_(seq_); result = output_(seq_, &ev); }
+        if (result < 0) trouble_.fetch_add(1, std::memory_order_relaxed);
         pending_ = true;
     }
     void flush()
     {
-        if (seq_ && pending_) drain_(seq_);
+        if (!seq_ || !pending_) return;
+        // The receiver was not ready: what is waiting goes out with the next block, not with the next note.
+        if (drain_(seq_) < 0) { trouble_.fetch_add(1, std::memory_order_relaxed); return; }
         pending_ = false;
     }
+    // How many times an event was lost or sent late since the port opened. Any thread.
+    unsigned trouble() const { return trouble_.load(std::memory_order_relaxed); }
 
 private:
     AlsaEvent make(uint8_t type) const
@@ -166,6 +174,7 @@ private:
     int     portId_ = -1;
     int     status_ = kNoLib;
     bool    pending_ = false;
+    std::atomic<unsigned> trouble_{0};
     bool    counted_ = false;
 };
 

@@ -33,7 +33,10 @@ constexpr int kDrumPads = 8;                          // A1 kick, A2 snare, A3 c
 
 enum Role { kDrums = 0, kBass, kChords, kMelody, kNumRoles };   // also the track index
 enum Type { kLoop = 0, kDrone, kNumTypes };
-enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kCinematic, kAfrobeats, kReggaeton, kGarage, kNumStyles };
+// A section is a way of reading an idea, not another idea. kPlain is the idea as it is, with no section applied:
+// the engine's default, which the plugin never asks for.
+enum Section { kIntro = 0, kVerse, kChorus, kBreak, kNumSections, kPlain = kNumSections };
+enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kCinematic, kAfrobeats, kReggaeton, kGarage, kTrance, kNumStyles };
 
 // What a step asks of the resolve pass that runs once the mosaic is put together (generateIdea).
 enum StepFlag : uint8_t
@@ -77,6 +80,7 @@ struct Settings
     int   style = kHouse;
     int   type = kLoop;
     int   bars = 2;
+    int   section = kPlain;            // Section: which part of the song this reading is
     float density = 0.6f;              // 0..1
     float complexity = 0.35f;          // 0..1
     float gate = 0.6f;                 // 0..1, note length as a share of the gap to the next note
@@ -160,7 +164,7 @@ enum Colour : uint8_t { kColOct, kCol7, kCol9 };
 enum Voicing : uint8_t { kVoWindow, kVoPlane, kVoSpread, kVoArp };
 struct HarmDef
 {
-    float   move;                      // 0..1: how readily the chord changes from bar to bar
+    float   move;                      // how readily the chord changes from bar to bar (above 1: the whole progression at the default Harmony)
     uint8_t tplW[12];                  // weights of kTemplates
     bool    darkTurn;                  // the Turn role prefers the flat side (kDarkTurn)
     uint8_t colour;                    // Colour: what the fourth chord tone is
@@ -300,6 +304,17 @@ inline const StyleDef kStyles[kNumStyles] = {
  {{"9000207000900730", "0090007020900070", "9007000090200700"}, {50, 20, 12, 6, 6, 6}, 0.4f, 0.2f, kDodgeKick, {2.5f, 1.5f, 1.0f}, false},
  {0.6f, {2, 3, 0, 0, 2, 0, 2, 0, 2, 1, 0, 0}, false, kCol9, 0.3f, 0.0f, kVoPlane, {0, 1, 3, 2}},
  "0070020070020060", "7003007000730070", 6, false, "6384638463846384", {2, 2, 2, 2}, {2, 2, 1}, 0.9f, 0.5f, 16},
+// Trance: a kick on every beat, a clap on two and four, an open hat off the beat, a root-note bass between
+// the kicks, one long wide chord a bar on a progression played in full, a tune that holds its first note and
+// answers in 1/16s at the end of the bar, following the chords.
+{"Trance",
+ {{"9000900090009000", "9000900090009020", "9000900090029000"},
+  {"0000900000009000", "0000900000009020", "0000900000029000"},
+  "6404640464046404", "0090009000900090", 1, 0.0f, 0.1f, 1.0f, {4, 1, 1, 1, 2},
+  {row("0000800000008000"), euc(3, 16, 1, 3), euc(3, 8, 2, 5), euc(3, 8, 2, 5)}, true},
+ {{"0292029202920292", "0888088808880888", "0078007800780078"}, {75, 12, 6, 2, 3, 2}, 0.0f, 0.9f, kBanKick, {0.8f, 0.8f, 0.8f}, true},
+ {1.2f, {0, 3, 3, 0, 0, 0, 0, 0, 0, 2, 1, 3}, true, kColOct, 0.0f, 0.0f, kVoSpread, {0, 2, 1, 3}},
+ "9000000000200000", "9000004080880870", 4, true, "8454745484547454", {3, 2, 2, 1}, {4, 1, 1}, 0.6f, 0.2f, 0},
 };
 
 // Closed hat loudness by position in the beat, one row per accent habit:
@@ -1293,7 +1308,7 @@ inline uint32_t ideaHash(const Idea& d)
 // Builds the track's pattern from its mosaic. `scratch` is working memory.
 // Steps from different seeds only meet here, so what depends on the neighbours is settled here, on the
 // finished mosaic: what a long note swallows, how long every note really is, and that something plays.
-inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Settings& settings, const TrackSettings& track)
+inline void buildIdea(Pattern& p, Pattern& scratch, const Idea& d, const Settings& settings, const TrackSettings& track)
 {
     // The engine's one entry point: whatever the caller passes, everything below sees values in range. A value
     // that is not a number fails the first test and becomes 0.
@@ -1362,6 +1377,129 @@ inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Sett
         else if (g >= 0.99f) len = full;   // at 100 % every note runs into the next one, whatever the Complexity
         else { len = dist * g * st.gate; if (len > full) len = full; }
         st.gate = len >= 0.1f ? len : 0.1f;   // also catches a length that is not a number
+    }
+}
+
+// Takes a drum step's sounds out where `drop` says so (pad index 0..7).
+template <typename Drop> inline void dropPads(Step& st, Drop drop)
+{
+    int n = 0, loudest = 0;
+    for (int v = 0; v < st.count; ++v)
+    {
+        if (drop(st.note[v] - kDrumBaseNote)) continue;
+        st.note[n] = st.note[v]; st.vel[n] = st.vel[v];
+        if (st.vel[n] > loudest) loudest = st.vel[n];
+        ++n;
+    }
+    st.count = (uint8_t)n; st.velocity = (uint8_t)loudest;
+    if (!n) st = Step();
+}
+inline void addPad(Step& st, int pad, int velocity)
+{
+    for (int v = 0; v < st.count; ++v) if (st.note[v] == kDrumBaseNote + pad) { if (st.vel[v] < velocity) st.vel[v] = (uint8_t)velocity; if (st.velocity < velocity) st.velocity = (uint8_t)velocity; return; }
+    if (st.count >= kMaxVoices) return;
+    st.note[st.count] = (uint8_t)(kDrumBaseNote + pad); st.vel[st.count] = (uint8_t)velocity; ++st.count;
+    if (st.velocity < velocity) st.velocity = (uint8_t)velocity;
+}
+
+// The engine's entry point. The pattern is the idea read as one section of a song (Settings::section):
+//   Intro   hats and a soft kick, sparse chords; no snare, bass or tune. The fill of the last bar stays, to lead in.
+//   Verse   the idea held back: a sparser tune, lighter drums without the last two percussion sounds, one chord
+//           voice fewer. The bass is as it is.
+//   Chorus  the whole idea and more: every track busier and louder, one more chord voice, the tune doubled an octave up, a second sound on
+//           every snare, a crash on the downbeat of every fourth bar.
+//   Break   no kick, snare or bass; chords held, a sparse tune in long notes; where the style builds, a snare
+//           build over the second half of the last bar.
+// The seeds, the key and the chords are the same in all four.
+inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Settings& settings, const TrackSettings& track)
+{
+    Settings s = settings;
+    TrackSettings t = track;
+    const int section = clampi(s.section, 0, kPlain), role = clampi(t.role, kDrums, kMelody);
+    s.section = kPlain;
+    bool silent = false;
+    if (section == kIntro)
+    {
+        silent = role == kBass || role == kMelody;
+        if (role == kChords) s.density *= 0.6f;
+    }
+    else if (section == kVerse)
+    {
+        if (role == kMelody) s.density *= 0.6f;
+        if (role == kDrums) s.density *= 0.7f;
+        if (role == kChords) { s.density *= 0.8f; if (t.voices > 1) --t.voices; }
+    }
+    else if (section == kChorus)
+    {
+        s.density += role == kDrums || role == kBass ? 0.2f : 0.3f;
+        if (role == kChords && t.voices < kMaxVoices) ++t.voices;
+    }
+    else if (section == kBreak)
+    {
+        silent = role == kBass;
+        if (role == kChords) s.type = kDrone;
+        if (role == kMelody) { s.density *= 0.5f; s.longNotes += 0.3f; }
+    }
+    buildIdea(p, scratch, d, s, t);
+    if (section == kPlain) return;
+    if (silent) { for (int i = 0; i < p.length; ++i) p.steps[i] = Step(); return; }
+
+    const int lastBar = p.length - kStepsPerBar;
+    if (section == kChorus)
+    {
+        for (int i = 0; i < p.length; ++i)
+        {
+            Step& st = p.steps[i];
+            for (int v = 0; v < st.count; ++v) st.vel[v] = (uint8_t)clampi(iround((float)st.vel[v] * 1.08f), 1, 127);
+            st.velocity = (uint8_t)clampi(iround((float)st.velocity * 1.08f), 0, 127);
+        }
+        if (role == kDrums)
+        {
+            for (int i = 0; i < p.length; ++i)   // the first percussion sound doubles the snare
+            {
+                Step& st = p.steps[i];
+                for (int v = 0; v < st.count; ++v) if (st.note[v] == kDrumBaseNote + 1 && st.vel[v] >= 80) { addPad(st, 4, st.vel[v]); break; }
+            }
+            if (t.voices >= kDrumPads) for (int i = 0; i < p.length; i += 4 * kStepsPerBar) addPad(p.steps[i], kDrumPads - 1, 108);
+        }
+        if (role == kMelody)                     // the tune and its octave: where there is no room above, below
+            for (int i = 0; i < p.length; ++i)
+            {
+                Step& st = p.steps[i];
+                if (st.count != 1) continue;
+                st.note[1] = (uint8_t)(st.note[0] + 12 <= 96 ? st.note[0] + 12 : st.note[0] - 12);
+                st.vel[1] = (uint8_t)clampi(st.vel[0] - 8, 1, 127);
+                st.count = 2;
+            }
+    }
+    else if (role == kDrums && section == kVerse)
+    {
+        for (int i = 0; i < p.length; ++i) if (p.steps[i].count) dropPads(p.steps[i], [](int pad) { return pad >= 6; });
+    }
+    else if (role == kDrums && section == kIntro)
+    {
+        for (int i = 0; i < p.length; ++i)
+        {
+            Step& st = p.steps[i];
+            if (!st.count || ((st.flags & kFFill) && i >= lastBar)) continue;
+            dropPads(st, [](int pad) { return pad == 1 || pad >= 4; });
+            for (int v = 0; v < st.count; ++v) if (st.note[v] == kDrumBaseNote) st.vel[v] = (uint8_t)clampi(iround((float)st.vel[v] * 0.8f), 1, 127);
+        }
+    }
+    else if (role == kDrums && section == kBreak)
+    {
+        const bool builds = kStyles[clampi(s.style, 0, kNumStyles - 1)].d.fillW[0] >= 2;
+        for (int i = 0; i < p.length; ++i)
+        {
+            Step& st = p.steps[i];
+            if (!st.count || (!builds && (st.flags & kFFill) && i >= lastBar)) continue;
+            dropPads(st, [](int pad) { return pad <= 1; });
+        }
+        if (builds)   // 1/8s, then 1/16s, louder into the bar line
+        {
+            static const int kAt[7] = {8, 10, 12, 13, 14, 15, -1};
+            for (int k = 0; kAt[k] >= 0; ++k) { Step& st = p.steps[lastBar + kAt[k]]; addPad(st, 1, 58 + 10 * k); st.flags |= kFFill; }
+        }
     }
 }
 

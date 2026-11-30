@@ -298,6 +298,8 @@ int main(int argc, char** argv)
         std::printf("    a semitone above a note of the chord    %5ld    (0)            %s\n", lastGrates, verdict(lastGrates == 0));
         // Techno moves less than the others but does move: an occasional change at the default Harmony.
         if (style == kTechno) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (20..45)       %s\n", away, verdict(away >= 20.0 && away <= 45.0));
+        // Trance plays a four-chord progression in full: home is the first bar only.
+        else if (style == kTrance) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (>= 90)        %s\n", away, verdict(away >= 90.0));
         else if (move >= 0.4f) std::printf("  bars 2..4 away from the tonic chord       %5.1f %%  (40..75)       %s\n", away, verdict(away >= 40.0 && away <= 75.0));
         else std::printf("  bars 2..4 away from the tonic chord       %5.1f %%\n", away);
         std::printf("  bass on the new root on the downbeat      %5.1f %%  (100)          %s   (%ld bars)\n", pct(changedRoot, changed), verdict(changedRoot == changed), changed);

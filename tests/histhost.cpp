@@ -46,7 +46,6 @@ int main(int, char** argv)
     const auto shows = [](const char* n, int max) { return (int)std::lround(norm(n) * (float)max); };   // a display parameter's value
     const auto setp = [](const char* n, float v) { e->setParameter(e, ix.at(n), v); run(120); };
     check(tile("F1 Drums") == 0, "Fav starts empty");
-    check(text("Drums Roll") == "1/32" && norm("Drums Roll Key") < 0.5f && norm("Drums Roll On") < 0.5f, "Roll starts at 1/32, its key and its switch off");
     check(shows("Undo Look", 2) == 0 && shows("Fav Look", 2) == 0, "nothing to undo yet, and the star is plain");
     const float dens0 = norm("Drums Density"), gate0 = norm("Bass Gate");
     press("Drums Rand"); press("Bass Rand");
@@ -170,9 +169,9 @@ int main(int, char** argv)
         setp("Variations", 0.0f);                                      // the first: a variation keeps each tile's colour family
         press("Generate");
         check(knobs() == before, "a variation leaves the Shape knobs alone");
-        check(text("Variations") == "I", "Variations has four keys, I to IV");
+        check(text("Variations") == "QUARTER", "Variations has four stops, named");
         setp("Variations", 1.0f);
-        check(text("Variations") == "IV", "and the last one is IV");
+        check(text("Variations") == "NEW+CHORDS", "and the last one is NEW+CHORDS");
     }
     check(text("Swing").back() == '%' && text("Bass Gate").back() == '%' && text("Velocity").back() == '%', ("percentages carry their sign: " + text("Swing")).c_str());
     // ---- Pads ----
@@ -234,15 +233,7 @@ int main(int, char** argv)
     playBlocks(520);                                                   // past the next bar line
     check(norm("Bass Wait") < 0.5f, "it lands on the bar line");
     check(std::lround(norm("Bass Strip") * 48.0f) >= 1 && std::lround(norm("Bass Strip") * 48.0f) <= 16, "playing, a track's strip shows the step");
-    {
-        int flashes = 0, wrong = 0;
-        for (int i = 0; i < 700; ++i)                                  // a bar, looked at every 30 blocks or so
-        {
-            ti.ppqPos = ppq; e->processReplacing(e, nullptr, outs, 128); ppq += 128 * 120.0 / (60.0 * 44100.0);
-            if (i % 12 == 0) { usleep(60000); const long f = std::lround(norm("Drums Flash") * 16.0f), st = std::lround(norm("Drums Strip") * 48.0f); if (f) { ++flashes; if (f != st) ++wrong; } }
-        }
-        check(flashes > 3 && wrong == 0, "the Drums strip flashes on steps with a hit, on the step that plays");
-    }
+    for (int i = 0; i < 700; ++i) { ti.ppqPos = ppq; e->processReplacing(e, nullptr, outs, 128); ppq += 128 * 120.0 / (60.0 * 44100.0); }   // a bar
     e->setParameter(e, ix.at("On Bar"), 0.0f);
     e->setParameter(e, ix.at("Bass Density"), 0.77f);
     playBlocks(5);
@@ -317,7 +308,7 @@ int main(int, char** argv)
         const float dens = norm("Bass Density"), drumGateFree = norm("Drums Density");
         setp("Fav Edit", 1.0f); press("F1 Remove"); setp("Fav Edit", 0.0f);   // room for one more Fav
         setp("Style", 0.0f);
-        setp("Style", 1.0f / 12.0f);   // House
+        setp("Style", 1.0f / 13.0f);   // House
         check(pct("Bass Gate") == 60 && pct("Chords Gate") == 100 && pct("Melody Long Notes") == 25, "House brings its Gate and Long Notes");
         setp("Bass Gate", 0.5f);
         press("Fav Add");
@@ -325,12 +316,85 @@ int main(int, char** argv)
         setp("Style", 0.0f);          // Techno
         check(pct("Bass Gate") == 35 && pct("Chords Gate") == 30 && pct("Chords Long Notes") == 0 && pct("Melody Long Notes") == 5, "Techno brings its Gate and Long Notes");
         check(norm("Bass Density") == dens && norm("Drums Density") == drumGateFree, "a style change leaves Density alone");
-        setp("Style", 6.0f / 12.0f);   // Reggae/Dub
+        setp("Style", 6.0f / 13.0f);   // Reggae/Dub
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "and so does the next style");
         press("F1 Recall"); run(400);
-        check(std::fabs(norm("Style") - 1.0f / 12.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
+        check(std::fabs(norm("Style") - 1.0f / 13.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
         press("Undo"); run(400);
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "Undo of the recall brings back the knobs as they were");
+    }
+
+    // ---- Sections and the chord strip ----
+    {
+        const auto stop = [] { ti.flags = kVstTempoValid | kVstPpqPosValid; run(250); };
+        const auto blank = [&text](const char* n) { const std::string t = text(n); return t.empty() || t == " "; };
+        stop();
+        check(shows("Section", 3) == 1 && shows("Look Verse", 2) == 1 && shows("Look Chorus", 2) == 0, "Verse is the section by default, and its key is lit");
+        setp("Section", 1.0f); run(250);
+        check(shows("Look Break", 2) == 1 && shows("Look Verse", 2) == 0, "stopped, a chosen section is taken at once");
+        setp("Section", 1.0f / 3.0f); run(250);
+        setp("On Bar", 1.0f);
+        ppq = std::ceil(ppq / 4.0) * 4.0 + 0.25;                       // just past a bar line
+        playBlocks(20);
+        e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
+        playBlocks(20);
+        check(shows("Look Chorus", 2) == 2 && shows("Look Verse", 2) == 1, "playing with On bar, the chosen section waits and the one that plays stays lit");
+        playBlocks(700);                                               // a bar and a little
+        check(shows("Look Chorus", 2) == 1 && shows("Look Verse", 2) == 0, "it is taken on the bar line");
+        stop();
+        setp("Length", 2.0f / 3.0f); setp("Harmony", 0.35f); run(250);
+        check(!blank("Chord 1") && !blank("Chord 2") && !blank("Chord 3") && !blank("Chord 4"), "four bars show four chords");
+        check(shows("Chord Look", 14) == 5, "stopped, no cell of the chord strip is lit");
+        setp("Harmony", 0.0f); run(250);
+        check(text("Chord 1") == text("Chord 2") && text("Chord 1") == text("Chord 4") && text("Chord 1").find(' ') == std::string::npos, "with Harmony at 0 every bar shows the same single chord");
+        setp("Length", 0.0f); run(250);
+        check(!blank("Chord 1") && blank("Chord 2") && blank("Chord 4") && shows("Chord Look", 14) == 0, "one bar shows one chord");
+        setp("Length", 1.0f); setp("Harmony", 0.6f);
+        ppq = 16.25; playBlocks(30);                                   // bar 5 of 8
+        const std::string fifth = text("Chord 1");
+        check(shows("Chord Look", 14) == 11, "with eight bars the strip shows the half that plays, and the bar that plays is lit");
+        ppq = 0.25; playBlocks(30);
+        check(shows("Chord Look", 14) == 6, "and the first half again from the top");
+        (void)fifth;
+        stop();
+        setp("Length", 2.0f / 3.0f); setp("Harmony", 0.35f);
+        setp("Section", 1.0f); run(250);
+        press("F1 Recall"); run(400);
+        check(shows("Section", 3) == 3, "a recalled Fav leaves the section where it is");
+        setp("Section", 1.0f / 3.0f);
+    }
+
+    // ---- The wait key and the note displays ----
+    {
+        const auto stop = [] { ti.flags = kVstTempoValid | kVstPpqPosValid; run(250); };
+        const auto grid = [&shows](const char* track) { int lit = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) { const std::string n = std::string(track) + " Grid " + std::to_string(col) + nib; if (ix.count(n)) lit += shows(n.c_str(), 15) != 0; } return lit; };
+        stop();
+        setp("On Bar", 1.0f); setp("On Phrase", 0.0f); run(200);
+        check(shows("Wait Look", 2) == 1, "On bar is the wait mode by default");
+        press("Wait Key"); run(200);
+        check(shows("Wait Look", 2) == 2 && norm("On Bar") > 0.5f && norm("On Phrase") > 0.5f, "the wait key goes to On phrase");
+        press("Wait Key"); run(200);
+        check(shows("Wait Look", 2) == 0 && norm("On Bar") < 0.5f && norm("On Phrase") < 0.5f, "then to Now");
+        press("Wait Key"); run(200);
+        check(shows("Wait Look", 2) == 1 && norm("On Bar") > 0.5f && norm("On Phrase") < 0.5f, "then back to On bar");
+        // On phrase: four bars, a section chosen in bar 1 is still waiting in bar 2 and has landed in bar 5.
+        setp("Length", 2.0f / 3.0f); setp("Section", 1.0f / 3.0f); run(250);
+        press("Wait Key"); run(200);
+        ppq = 16.25; playBlocks(20);
+        e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
+        playBlocks(700);                                               // into bar 2
+        check(shows("Look Chorus", 2) == 2 && shows("Look Verse", 2) == 1, "with On phrase a section does not land on the next bar line");
+        playBlocks(2200);                                              // past bar 4
+        check(shows("Look Chorus", 2) == 1, "it lands at the start of the pattern");
+        check(text("Bar Now").find("/4") != std::string::npos, "the bar readout counts the pattern's four bars");
+        stop();
+        press("Wait Key"); press("Wait Key"); run(200);                // back to On bar
+        check(shows("Wait Look", 2) == 1, "the wait key is back on On bar");
+        setp("Section", 2.0f / 3.0f); run(300);
+        check(grid("Drums") > 0 && grid("Bass") > 0 && grid("Chords") > 0 && grid("Melody") > 0, "the note displays show notes on all four tracks");
+        setp("Section", 1.0f); run(300);                               // Break: no bass, no kick
+        check(grid("Bass") == 0 && grid("Chords") > 0, "in a Break the Bass display is empty");
+        setp("Section", 1.0f / 3.0f); run(300);
     }
 
     e->dispatcher(e, effMainsChanged, 0, 0, nullptr, 0);

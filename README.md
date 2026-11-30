@@ -2,8 +2,8 @@
 
 A four-track generative MIDI sequencer for the MPC. It makes no sound: each track sends notes
 on its own MIDI channel through the plugin's MIDI port, and other MPC tracks play them.
-The tracks are fixed: **Drums, Bass, Chords, Melody**. Press a quadrant to re-roll that track, or the
-centre to re-roll all four.
+The tracks are fixed: **Drums, Bass, Chords, Melody**. Press a track's K to re-roll that track, or the
+big K in the middle to re-roll all four. An idea can be played as an intro, a verse, a chorus or a break.
 
 Needs MPC OS 3.10.1 or later with External plugins enabled (Preferences, Enhancements (Beta)).
 Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not been tried. **4/4 only.**
@@ -17,10 +17,10 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 1. Put Kwatuor on a plugin track. The tracks send on channels 2 to 5 (Drums, Bass, Chords, Melody), which leaves channel 1 to a keyboard; change **Channel** on a track's page if needed.
 2. For each receiving track: MIDI input **Kwatuor**, the matching channel, Monitor on **Merge**.
    Channel 2 a drum program, 3 a bass, 4 a pad or keys, 5 a lead sound.
-3. On the DRUMS page, set **Kit** to match the drum program: **MPC** for a standard MPC drum program, **GM** for a
-   General MIDI kit, **CHR** for notes in a row from 36 (the default). Tap a cell to hear where a sound lands.
-4. Press play, then press the centre of the square. The new idea starts on the next bar line;
-   the button stays lit until then.
+3. On the DRUMS page, set the **Kit** to match the drum program: **MPC** for a standard MPC drum program, **GM** for a
+   General MIDI kit, **CHR** for notes in a row from 36 (the default). Touch a pad to hear where a sound lands.
+4. Press play, then press the big K in the middle of the square. The new idea starts on the next bar line;
+   the K stays lit until then.
 
 ## Controls
 
@@ -28,59 +28,74 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 
 | Control | Values | Purpose |
 |---|---|---|
-| Quadrant | push | Re-roll that track (the shaking K badge marks it). Its pad keeps its pattern (at another size) for a variation and gets a new pattern for a new idea |
-| Centre | push | The big shaking K: re-roll all four tracks |
-| Name plate | switch | In each quadrant's corner: that track On or off. Off = the track sends nothing, and its pad is washed out |
-| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
+| Big K | push | In the middle of the square: re-roll all four tracks. Lit until the change lands |
+| Tile | display, push | One per track: the bar that plays as lit dots, 16 steps across, the drum sounds or the pitches up the side, with a bright line on the step that plays. Outlined in the track's colour while a new idea waits. A touch re-rolls the track |
+| Corner K | push | In each tile's outer corner: re-roll that track. Lit in the track's colour until the new idea lands. It never changes the chords |
+| Track name | switch | DRUMS, BASS, CHORDS, MELODY: that track On or off. Off = the track sends nothing, and its tile goes dark |
+| Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a paler one has been chosen and waits. Saved with the project, not in a Fav |
+| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
 | Length | 1, 2, 4, 8 bars | Pattern length |
-| Key | C..B | Root note. Tap the black KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lens in the cap flashes |
+| Key | C..B | Root note. Touch the KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lamp on the cap flashes |
 | Scale | 20 scales | Major by default |
-| Variations | four keys | How different a re-roll is: two variations (left column), two kinds of new idea (right column) |
+| Chords | display | The chord of each bar by name, the bar that plays outlined. With eight bars it shows the half that plays |
+| Star | push | Keep the current state as a Fav. Lit while the current state is a Fav, plain once anything changes, grey (and inactive) when all ten slots are full |
+| UNDO | push | Back to the state before the last re-roll or Fav recall (one level). It then reads REDO and comes forward again; a setting changed by hand turns it back to UNDO. It restores what a Fav holds |
+| MIDI readout | display, switch | The song position as bar:beat:step. Touch it to stop sending, at once: it reads OFF, the notes that sound are ended and the play lines stay dark; the re-rolls still work. Touch it again to send (saved with the project, not in a Fav). When the MPC is not in 4/4 it shows the MPC's time signature with a "!". ERR: the MIDI port did not open, or a note could not be sent |
+| NOW / ON BAR / ON PHRASE | one key, two lamps | When a change is taken: straight away, on the next bar line (the default), or at the start of the pattern. Each touch moves on. The re-rolls always wait at least for the bar line |
+| Variations | QUARTER, HALF, NEW, NEW+CHORDS | How different a re-roll is: two variations, two kinds of new idea |
 | Harmony | 0..100 % | How much the shared chords move: one chord held at 0, more of the progression and passing chords as it rises. Bass, Chords and Melody follow it |
 | Swing | 50..75 % | Delays every second 1/16; added to the style's own swing |
-| ON BAR | switch | On the lower panel's edge, right. Blue: changes other than the re-rolls also wait for the bar line. Out: they act at once |
-| Star | push | On the lower panel's edge, left: keep the current state as a Fav. Blue while the current state is a Fav, plain once anything changes, grey (and inactive) when all ten slots are full |
-| UNDO | push | Beside the star: back to the state before the last re-roll or Fav recall (one level, on the bar line like a recall). It then reads REDO and comes forward again; a setting changed by hand turns it back to UNDO. It restores what a Fav holds |
 | Velocity | 25..125 % | Scales every velocity |
 
-| Variations key | Patterns | Shared harmony (centre button only) |
+| Variations | Patterns | Shared harmony (big K only) |
 |---|---|---|
-| Quarter pie | About one step in four changes | Kept |
-| Half pie | About half the steps change | Kept |
-| Full pie | New | Kept |
-| Full pie with a diamond (the default) | New | New chord progression |
+| QUARTER | About one step in four changes | Kept |
+| HALF | About half the steps change | Kept |
+| NEW | New | Kept |
+| NEW+CHORDS (the default) | New | New chord progression |
 
-A quadrant never changes the harmony, whatever Variations says.
+A single track's re-roll never changes the harmony, whatever Variations says.
 
-The ring of 16 lights round Generate is a bar clock: white for the steps played, sky blue for the steps still to
-come while a change waits for the bar line, deep orange during a count-in (when nothing is sent). The MIDI readout
-has a lens and the song position as bar:beat:step; when the MPC is not in 4/4 it shows the MPC's time signature with
-a "!" instead. Touch the readout to stop sending, at once: the lens goes grey, the display reads OFF, the notes that
-sound are ended, and the bar clock and the step strips stay dark. The re-rolls still work. Touch it again to send
-(saved with the project, not in a Fav). A red lens and ERR mean the MIDI port did not open.
+**Sections**: four readings of the same idea. The seeds, the key and the chords are the same in all four.
 
-**DRUMS, BASS, CHORDS, MELODY**: one page per track, with only what that track uses.
+| Section | Drums | Bass | Chords | Melody |
+|---|---|---|---|---|
+| Intro | Hats and a soft kick; the fill of the last bar stays | Silent | Sparse | Silent |
+| Verse | Lighter, without the last two percussion sounds | As written | One voice fewer | Sparser |
+| Chorus | Fuller and louder, a second sound on the snare, a crash every fourth bar | Busier, louder | One voice more | Doubled an octave up |
+| Break | No kick or snare; a snare build into the next bar where the style builds | Silent | Held | Sparse, long notes |
+
+To build a song, record each section into its own MPC sequence and chain them in Song mode, or play the section keys
+while the MPC records.
+
+**DRUMS, BASS, CHORDS, MELODY**: one page per track, laid out alike: Shape and Setup on top, the bar that plays across the foot.
 
 | Control | On | Values | Purpose |
 |---|---|---|---|
 | Density | all | 0..100 % | How many of the style's possible steps play |
 | Motion (Fills on Drums) | all | 0..100 % | Variation between bars, leaps, fills, extra percussion. That track only: chord movement is Harmony on MAIN |
-| Roll | Drums | 1/16T, 1/32, 1/32T, 1/64 | The speed a hat roll reaches |
-| ROLL | Drums | push | At the foot of the tile: arms one hat roll and stays lit until it lands. With ON BAR lit the roll plays over the last beat of the bar and lands on the bar line; with it out, over the half beat before the next beat. It speeds up to the Roll rate, gets louder and accents the beat it lands on, in place of the pattern's closed hats. Touch the key again before the roll begins to take it back. It is played, not stored: no pattern or Fav holds it, but it is recorded with the rest of Kwatuor's MIDI |
-| Roll On | Drums | Q-Link | The fourth Q-Link on DRUMS, a switch: turned up, it arms the same roll, once. Turn it back and up again for another |
-| Tile | all | push | The pattern tile on the right re-rolls the track (the shaking K badge). At its top: the ON / OFF plate; a track that is off has its tile washed out |
+| Gate | Bass, Chords, Melody | 5..100 % | Note length as a share of the gap to the next note; 100 % is legato |
+| Long Notes | Bass, Chords, Melody | 0..100 % | The chance a note is a long one that swallows the notes inside it |
+| Channel | all | 1..16 | The MIDI channel the track sends on |
+| Pads | Drums | 4..8 | How many drum sounds play: kick, snare and the two hats always, plus up to four percussion |
+| Kit | Drums | a note per sound | Eight pads laid out as on the MPC. Touch a pad to select and hear it, + and − move its note, CHR, MPC and GM fill all eight. Pads beyond the Pads count are greyed |
+| Octave, Notes, Mode | Bass, Chords, Melody | −3..+3, 1..4, Loop or Drone | Register; chord size or stacked notes; Drone is one long note a bar at most |
+| Phrase | all | display | The bar that plays: 16 steps from left to right, the eight sounds stacked with the kick lowest on Drums, pitch from low to high on the others |
+| K | all | push | Re-roll this track. Lit, in the track's colour, until the new idea lands |
+| Bar | all | display | The bar that plays and how many there are, as 2/4 |
+| On | all | switch | This track On or off, as its name on MAIN |
 
 For bar-long pads: Chords with Gate 100 % and low Density, or Mode Drone.
 To play back what you recorded from Kwatuor without doubled notes, touch the MIDI readout on MAIN (or switch tracks off).
 
 **FAV**: ten kept states. The star on MAIN keeps the current one: the four ideas, the harmony, Style, Key, Scale,
-Length, Harmony, Swing, Velocity, every track's Shape and Setup values and the Kit (not Channel or On). It gets a
-two-word name. Tap a tile to recall it on the next bar line (at once with On bar out); UNDO on MAIN takes a recall back.
-EDIT, on the panel's top edge, shows a cross on each Fav: the cross removes it, for good, and while EDIT is lit a tile
-does not recall. Favs are saved with the project. The version is printed small at the bottom right of this page.
+Length, Harmony, Swing, Velocity, every track's Shape and Setup values and the Kit (not Channel, On or the section). It gets a
+two-word name and four figures of dots, one per track: a variation of an idea keeps its figure, a new idea gets another.
+Touch a Fav to recall it; UNDO on MAIN takes a recall back. EDIT shows a remove key on each Fav: it removes it, for good,
+and while EDIT is lit a Fav does not recall. Favs are saved with the project. The version is printed small at the foot of this page.
 
-**Q-Links on MAIN** (MPC XL, four banks left to right): Style, Length, Key, Scale / Generate (the centre
-button), Harmony, Swing, Velocity / the four re-rolls / the four On switches. The MPC keeps Q-Link assignments it has seen before: after a
+**Q-Links on MAIN** (MPC XL, four banks left to right): Style, Length, Key, Scale / the big K, Harmony, Swing, Velocity /
+the four re-rolls / the four On switches. The MPC keeps Q-Link assignments it has seen before: after a
 change of this map an old project may show a mix until Kwatuor is added afresh.
 
 ## How it works
@@ -97,12 +112,15 @@ change of this map an old project may show a mix until Kwatuor is added afresh.
   the chord's root on a change and locks to the kick, the tune puts chord tones on the beat and resolves at the
   end, and fills land where the phrase ends. A variation changes the same positions in every bar, so the form
   survives it.
+- A section is a reading of the pattern, not another pattern: the same seeds are generated with other settings
+  (less or more Density, one voice fewer or more) and then filtered (sounds left out, a note doubled, a crash added).
 - The kick skeleton belongs to that plan: a Drums re-roll changes snare, hats, percussion, fills and extra
-  kicks; the centre button at Variations IV changes the main kick line too.
+  kicks; the big K at NEW+CHORDS changes the main kick line too.
 - MIDI leaves through an ALSA sequencer port, because the MPC discards a plugin's own MIDI output (`src/alsa_out.h`).
 - The plugin (`src/Kwatuor.cpp`) has two threads of its own concern: the audio thread owns the ideas and plays
   them; a worker thread watches the keys, 40 times a second, and updates the displays. Keys and displays are
-  hidden parameters, which is the only way a plugin's skin can talk to it.
+  hidden parameters, which is the only way a plugin's skin can talk to it. A note display is 16 columns of small
+  film strips, each fed four bits of the bar that plays.
 
 ## Building and testing
 
@@ -124,20 +142,22 @@ Tests, all on the Mac against the native build:
 
 | Test | Checks |
 |---|---|
-| `tests/dump.cpp` | 623,000 generated patterns: in scale, voice limit, non-empty, and how each knob behaves (Dens only adds notes, Gate only lengthens, Notes nest, a re-roll of one track leaves the others alone) |
+| `tests/dump.cpp` | About 900,000 generated patterns: in scale, voice limit, non-empty, how each knob behaves (Dens only adds notes, Gate only lengthens, Notes nest, a re-roll of one track leaves the others alone), and what each section leaves out or adds |
 | `tests/metrics.cpp` | Musical measures per style with thresholds: chord tones on the beat, bass on the root at a chord change, kick and bass together, distinct bars, voice leading, cost |
-| `tests/histhost.cpp` | A small VST host: Fav (keep, name, recall, Edit and remove, the star's states, save and load, the Kit in a Fav), Undo and Redo, the Variations keys, Gate and Long Notes following Style, Kit, Pads, Key in and its echo filter, On bar, the step strips, the 4/4 warning, MIDI Send, the Roll rate |
+| `tests/histhost.cpp` | A small VST host: Fav (keep, name, recall, Edit and remove, the star's states, save and load, the Kit in a Fav), Undo and Redo, Variations, Gate and Long Notes following Style, Kit, Pads, Key in and its echo filter, the wait key and its three modes, sections, the chord strip, the note displays, the 4/4 warning, MIDI Send |
 | SDK `host_sim ... test --playing` | Every note-on gets its note-off |
 
 ## Limits
 
 - 4/4 only. In another time signature Kwatuor keeps its 16-step bar and the MIDI readout shows a warning.
 - Timing: notes leave once per audio block (about 3.7 ms of jitter on an MPC XL).
-- Count-in: a note at the very start can occasionally be missed.
-- CPU and memory: on an MPC XL with a four-track project, no cost that could be told from the same project without
-  the plugin, and no memory growth.
-- Not implemented: per-pad drum velocity, hat rolls written into the pattern (the ROLL key plays them by hand), more than one level of undo, naming a Fav by
+- Count-in: nothing is sent, and a note at the very start can occasionally be missed.
+- The note displays show one bar at a time in 1/16 steps; a held note is one unbroken run of dots.
+- The crash of the Chorus is the eighth drum sound: a crash with the GM kit, whatever is on that pad with another.
+- Not implemented: per-pad drum velocity, more than one level of undo, naming a Fav by
   hand (the MPC's keyboard does not open for a plugin).
+- Three parameters named Drums Roll are left over from a removed feature. They do nothing and stay so that saved
+  projects load.
 - The MIDI port is outside the SDK's host contract: a firmware update could break it.
 
 ## Licence

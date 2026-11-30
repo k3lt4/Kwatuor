@@ -359,6 +359,54 @@ int main(int argc, char** argv)
                     engineAllocs += allocs - before;
                 }
     }
+    // ---- Sections: four readings of one idea ----
+    for (int s9 = 0; s9 < kNumStyles; ++s9)
+    {
+        if (onlyStyle >= 0 && s9 != onlyStyle) continue;
+        for (uint32_t seed = 1; seed <= 120u; ++seed)
+            for (int role = 0; role < kNumRoles; ++role)
+            {
+                Settings s; s.style = s9; s.scale = (int)(seed % 20); s.bars = 1 << (seed % 4); s.tonic = seed % 12;
+                s.density = 0.2f + (float)(seed % 7) / 10.0f; s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = 0.6f;
+                s.harmonySeed = seed * 31; s.harmonyComplexity = 0.35f; s.longNotes = (float)(seed % 4) / 6.0f;
+                TrackSettings t; t.role = role; t.voices = role == kDrums ? kDrumPads : 1 + (seed + role) % 3;
+                Idea idea; resetIdea(idea, seed * 977 + role);
+                for (uint32_t v = 0; v < seed % 4; ++v) varyIdea(idea, seed * 131 + v, 0.4f);
+                Plan plan; makePlan(s, true, plan);
+                const auto notes = [](const Pattern& q) { int n = 0; for (int i = 0; i < q.length; ++i) n += q.steps[i].count; return n; };
+                const auto pads = [](const Pattern& q, int from, int to, bool fills) { int n = 0; for (int i = 0; i < q.length; ++i) if (fills || !(q.steps[i].flags & kFFill)) for (int v = 0; v < q.steps[i].count; ++v) n += q.steps[i].note[v] - kDrumBaseNote >= from && q.steps[i].note[v] - kDrumBaseNote <= to; return n; };
+                const long before = allocs;
+                generateIdea(ref, scratch, idea, s, t);              // no section: the idea as it is
+                s.section = kVerse; generateIdea(p, scratch, idea, s, t);
+                if (!notes(p)) fail("Verse: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
+                if (role == kBass && !samePattern(p, ref)) fail("Verse: the bass is not as it is: style %d seed %u", s9, seed);
+                if (role == kDrums && pads(p, 6, 7, true)) fail("Verse: one of the last two percussion sounds: style %d seed %u", s9, seed);
+                if (role == kMelody) checkPattern(p, s, t, plan, "verse", seed);
+                s.section = kIntro; generateIdea(p, scratch, idea, s, t);
+                if ((role == kBass || role == kMelody) && notes(p)) fail("Intro: %s plays: style %d seed %u", kRoleNames[role], s9, seed);
+                if ((role == kDrums || role == kChords) && !notes(p)) fail("Intro: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
+                if (role == kDrums && (pads(p, 1, 1, false) || pads(p, 4, 7, false))) fail("Intro: a snare or percussion outside a fill: style %d seed %u", s9, seed);
+                if (role == kChords) checkPattern(p, s, t, plan, "intro", seed);
+                s.section = kChorus; generateIdea(p, scratch, idea, s, t);
+                {   // verse, the idea as it is, chorus: each has every hit of the one before (Long off: a long note swallows its neighbours by design)
+                    Settings c = s; c.longNotes = 0.0f;
+                    static Pattern plain;
+                    c.section = kVerse; generateIdea(p2, scratch, idea, c, t);
+                    c.section = kPlain; generateIdea(plain, scratch, idea, c, t);
+                    c.section = kChorus; generateIdea(p, scratch, idea, c, t);
+                    for (int i = 0; i < p.length; ++i)
+                        if (p2.steps[i].count > plain.steps[i].count || plain.steps[i].count > p.steps[i].count) { fail("Verse, idea, Chorus do not nest: style %d seed %u role %d step %d", s9, seed, role, i); break; }
+                }
+                for (int i = 0; i < p.length; ++i) for (int v = 0; v < p.steps[i].count; ++v) if (p.steps[i].vel[v] < 1 || p.steps[i].vel[v] > 127) fail("Chorus: a velocity out of range: style %d seed %u role %d", s9, seed, role);
+                s.section = kBreak; generateIdea(p, scratch, idea, s, t);
+                if (role == kBass && notes(p)) fail("Break: Bass plays: style %d seed %u", s9, seed);
+                if (role == kDrums && pads(p, 0, 1, false)) fail("Break: a kick or a snare outside a fill: style %d seed %u", s9, seed);
+                if ((role == kChords || role == kMelody) && !notes(p)) fail("Break: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
+                if (role == kChords || role == kMelody) { Settings c = s; if (role == kChords) c.type = kDrone; checkPattern(p, c, t, plan, "break", seed); }
+                engineAllocs += allocs - before;
+                patterns += 4;
+            }
+    }
     if (engineAllocs) fail("the engine allocated %ld times", engineAllocs);
     std::printf("%d patterns, %d failures\n", patterns, failures);
     return failures ? 1 : 0;

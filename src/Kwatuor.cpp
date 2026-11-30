@@ -44,12 +44,6 @@
 // and channel. The MPC XL feeds our own port back into this track, and a plugin is not told which port a note came
 // from, so a note that matches one we sent a moment ago (same channel, same note) is taken for our own echo and
 // skipped. Other incoming MIDI is ignored.
-// Roll: a hat roll played by hand, in place of the pattern's own closed hats. The ROLL key on the DRUMS page arms
-// one: it plays over the last beat before the next bar line when On bar is lit, else over the half beat before the
-// next beat, and the key stays lit until it lands. The roll speeds up to the Roll rate and gets louder, and the
-// beat it lands on is accented. The Roll On switch (a Q-Link) arms the same roll when it is turned up, once: it has
-// to go back and up again for another. A second touch of the key before the roll begins takes it back; a roll that
-// has begun always finishes. It is played, not stored: no pattern or Fav holds it.
 // The ALSA calls in process() are non-blocking; measured on an MPC XL at about 20 microseconds.
 
 #include "mpc_plugin.h"
@@ -74,10 +68,15 @@ using namespace kwatuor;
 
 constexpr int kMinDrumPads = 4;   // kick, snare and the two hats always play; Pads adds percussion up to kDrumPads
 constexpr int kFavSlots = 10;   // kept states
-constexpr int kHatPad = 2;      // the closed hat among the drum sounds
-constexpr double kRollPerBeat[4] = {6.0, 8.0, 12.0, 16.0};   // roll hits per quarter note: 1/16T, 1/32, 1/32T, 1/64
-constexpr double kRollLandVel = 118.0;                       // the hat on the beat a roll lands on
-enum { kRollIdle = 0, kRollOnce };                            // nothing; armed or playing into its landing
+
+// The chord strip has four cells: the bars of the pattern, or with eight bars the half that is playing.
+constexpr int kChordCells = 4;
+
+// The note displays show the bar that plays: 16 columns, one per 1/16 step. A column of Drums has a bit per sound,
+// a column of the other tracks a bit per row of 16 rows of pitch, low to high across the track's range. A film strip
+// has 16 frames, so a column is sent four bits at a time: two parameters for Drums, four for the others.
+constexpr int kGridCols = kStepsPerBar, kDrumNibs = 2, kPitchNibs = 4, kPitchRows = 4 * kPitchNibs;
+constexpr int kGridParams = kGridCols * (kDrumNibs + (kTracks - 1) * kPitchNibs);
 
 // The skin generator finds parameters by name. Projects depend on the order: new parameters go at the end.
 enum ParamIndex
@@ -130,7 +129,7 @@ enum ParamIndex
     kOnBar = kKitLook + kDrumPads,      // switch: changes other than the re-rolls wait for the bar line too
     // The step strip on each track page
     kStrip,                             // x4 display, as kClock but for one track: its own waiting, not any track's
-    kStripFlash = kStrip + kTracks,     // x4 display: 0, or 1..16 the step on which this track has just started a note
+    kStripFlash = kStrip + kTracks,     // x4, no longer used (it lit a step lamp): kept so that what follows stays in place
     kHarmony = kStripFlash + kTracks,   // %: how much the shared chord progression moves (Bass, Chords and Melody read it)
     kUndo,                              // push button: swap the current state with the undo copy
     kUndoLook,                          // display: 0 nothing to undo, 1 Undo, 2 Redo
@@ -138,14 +137,53 @@ enum ParamIndex
     kFavEdit,                           // switch: the FAV page shows the crosses, and a tile no longer recalls
     kFavCross,                          // x10 display: 1 while this slot shows its cross
     kSend = kFavCross + kFavSlots,      // switch, the MIDI readout: off = nothing is sent and the clocks stay dark. Saved, not in a Fav
-    kRollRate,                          // choice: how fast the hat roll is (see kRollPerBeat). Saved, not in a Fav
-    kRoll,                              // switch (a Q-Link): turned up, it arms one roll (see process())
-    kRollTap,                           // push button, the ROLL key: arms one roll; lit until it lands
-    kNumParams
+    kRollRate,                          // these three belonged to a hat roll that is gone: they do nothing, and are kept
+    kRoll,                              // so that what follows stays in place
+    kRollTap,
+    kSection,                           // choice: Intro, Verse, Chorus, Break: how the idea is read. Saved, not in a Fav
+    kSecLook,                           // x4 display, how a section key looks: 0 plain, 1 playing, 2 chosen and waiting for the bar line
+    kChord = kSecLook + kNumSections,   // x4 display: its text is the chord of a bar; the number is that chord's code (chordCode)
+    kChordLook = kChord + kChordCells,  // display: how many cells of the chord strip are in use and which one is playing (chordLook)
+    kOnPhrase,                          // switch: what waits, waits for the start of the pattern, not just the bar line (see waitMode)
+    kWaitKey,                           // push button: the next of Now, On bar, On phrase
+    kWaitLook,                          // display: 0 Now, 1 On bar, 2 On phrase
+    kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 8 + bars - 1
+    kGrid,                              // x224 display: the bar that plays, as lit dots (see gridParam)
+    kNumParams = kGrid + kGridParams
 };
 
 // Pad art: kArtHues patterns x kArtShapes sizes (the track's colour is fixed). A variation keeps the
 // pattern and changes its size; a new idea changes the pattern. The skin generator draws the frames.
+// A chord as a number: 0 none, else 1 + the root's pitch class + 12 * its kind (kChordKinds). A cell's number is
+// the chord of its bar, plus 128 times the chord of the bar's second half when that is another one.
+constexpr const char* kChordRoots[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+constexpr const char* kChordKinds[7] = {"", "m", "dim", "aug", "sus2", "sus4", "5"};
+inline int chordCode(int tonic, const uint8_t* tone)
+{
+    const int third = (tone[1] - tone[0] + 12) % 12, fifth = (tone[2] - tone[0] + 12) % 12;
+    const int kind = third == 3 ? (fifth == 6 ? 2 : 1) : third == 4 ? (fifth == 8 ? 3 : 0) : third == 2 ? 4 : third == 5 ? 5 : 6;
+    return 1 + (tonic + tone[0]) % 12 + 12 * kind;
+}
+inline std::string chordName(int code)
+{
+    if (code < 1 || code > 12 * 7) return "";
+    return std::string(kChordRoots[(code - 1) % 12]) + kChordKinds[(code - 1) / 12];
+}
+// The strip's look as one number: cells in use (1, 2 or 4), with eight bars which half shows, and the cell that is
+// playing (0 = none). The skin has one picture per value.
+inline int chordLook(int bars, int playingBar)
+{
+    const int cells = bars < kChordCells ? bars : kChordCells;
+    const int page = bars > kChordCells && playingBar >= kChordCells ? 1 : 0;
+    const int lit = playingBar < 0 ? 0 : 1 + playingBar % kChordCells;
+    return (cells == 1 ? 0 : cells == 2 ? 2 : 5 + 5 * page) + (lit > cells ? 0 : lit);
+}
+constexpr int kChordLooks = 15;
+inline int gridParamOffset(int track, int col, int nib)
+{
+    return track == kDrums ? col * kDrumNibs + nib : kGridCols * kDrumNibs + (track - 1) * kGridCols * kPitchNibs + col * kPitchNibs + nib;
+}
+
 constexpr int kArtHues = 16, kArtShapes = 3;
 constexpr int kArtFrames = kArtHues * kArtShapes;
 constexpr int kNumSteppers = 3 * kTracks;
@@ -174,7 +212,7 @@ struct TrackKey
         return valid && o.valid && version == o.version
             && a.tonic == b.tonic && a.scale == b.scale && a.style == b.style && a.type == b.type && a.bars == b.bars
             && a.density == b.density && a.complexity == b.complexity && a.gate == b.gate && a.longNotes == b.longNotes
-            && a.harmonySeed == b.harmonySeed
+            && a.harmonySeed == b.harmonySeed && a.section == b.section
             && a.harmonyComplexity == b.harmonyComplexity
             && track.role == o.track.role && track.voices == o.track.voices && track.octave == o.track.octave;
     }
@@ -245,6 +283,7 @@ constexpr StyleShape kStyleShape[kNumStyles] = {
     {{ 55,  35, 50}, {10,  0, 15}},   // Afrobeats: a bouncing bass, short chords
     {{ 70,  90, 50}, {20, 10, 15}},   // Reggaeton: a full bass, held chords
     {{ 55,  40, 50}, {15,  0, 15}},   // UK Garage: organ stabs
+    {{ 40, 100, 50}, { 0, 10, 10}},   // Trance: a short bass under held chords, a plucked tune
 };
 
 constexpr const char* kNameFirst[32] = {"Slow", "Fast", "Loud", "Soft", "Deep", "High", "Low", "Dark", "Warm", "Cool", "Wild", "Lazy", "Dry", "Wet", "Raw", "Fat",
@@ -271,7 +310,7 @@ public:
 
         addParam(mpc::floatParam ("level",   "Velocity", 25.0f, 125.0f, 100.0f, "", 0));   // percentages carry their sign in the value text (formatValue)
         addParam(mpc::boolParam  ("gen_all", "Generate", false));
-        addParam(mpc::choiceParam("amount",  "Variations",  {"I", "II", "III", "IV"}, 3));   // not plain digits: the tools would take it for an int
+        addParam(mpc::choiceParam("amount",  "Variations",  {"QUARTER", "HALF", "NEW", "NEW+CHORDS"}, 3));   // as the skin's window shows them
         addParam(mpc::choiceParam("key",     "Key",     {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}, 0));
         {
             std::vector<std::string> scales;
@@ -359,6 +398,24 @@ public:
         addParam(mpc::choiceParam("roll_rate", "Drums Roll", {"1/16T", "1/32", "1/32T", "1/64"}, 1));
         addParam(mpc::boolParam("roll", "Drums Roll On", false));
         addParam(mpc::boolParam("roll_tap", "Drums Roll Key", false));
+        static const char* kSections[kNumSections] = {"Intro", "Verse", "Chorus", "Break"};
+        addParam(mpc::choiceParam("section", "Section", {kSections[0], kSections[1], kSections[2], kSections[3]}, kVerse));
+        for (int n = 0; n < kNumSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, n == kVerse ? 1 : 0, ""));
+        for (int n = 0; n < kChordCells; ++n) addParam(mpc::intParam(("chord" + std::to_string(n + 1)).c_str(), ("Chord " + std::to_string(n + 1)).c_str(), 0, 16383, 0, ""));
+        addParam(mpc::intParam("chord_look", "Chord Look", 0, kChordLooks - 1, 0, ""));
+        addParam(mpc::boolParam("on_phrase", "On Phrase", false));
+        addParam(mpc::boolParam("wait_key", "Wait Key", false));
+        addParam(mpc::intParam("wait_look", "Wait Look", 0, 2, 1, ""));
+        addParam(mpc::intParam("bar_text", "Bar Now", 0, 63, 3, ""));
+        for (int t = 0; t < kTracks; ++t)
+            for (int col = 0; col < kGridCols; ++col)
+                for (int nib = 0; nib < (t == kDrums ? kDrumNibs : kPitchNibs); ++nib)
+                {
+                    char id[24], name[32];
+                    std::snprintf(id, sizeof id, "t%d_g%02d%c", t + 1, col + 1, 'a' + nib);
+                    std::snprintf(name, sizeof name, "%s Grid %d%c", kTrackNames[t], col + 1, 'a' + nib);
+                    addParam(mpc::intParam(id, name, 0, 15, 0, ""));
+                }
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -389,7 +446,10 @@ public:
             v[kHarmony] = 35.0f;
             v[kStatus] = 1.0f;
             v[kSend] = 1.0f;
-            v[kRollRate] = 1.0f;
+            v[kSection] = (float)kVerse;
+            v[kSecLook + kVerse] = 1.0f;
+            v[kWaitLook] = 1.0f;
+            v[kBarText] = 3.0f;
             return v;
         };
         addProgram("Init", program());
@@ -402,7 +462,9 @@ public:
         shadow_ = state_;
         publishDisplays();
         publishFavs();
-        for (auto& f : flashShown_) f.store(0);
+        for (auto& c : chordShown_) c.store(0);
+        for (auto& track : gridShown_) for (auto& g : track) g.store(0);
+        for (auto& l : lengthShown_) l.store(4 * kStepsPerBar);
 
         alsa_.open("Kwatuor");   // not in process(): this allocates and talks to the kernel
     }
@@ -432,10 +494,9 @@ public:
     void parameterChanged(int index, float plainValue) override
     {
         // The stored value is tested, not plainValue: for a switch or a list the plain value is already rounded to
-        // some whole number and looks fine. Nothing else happens here, but for the roll key.
+        // some whole number and looks fine. Nothing else happens here.
+        (void)plainValue;
         if (!std::isfinite(getNormalised(index))) set(index, param(index).def);
-        // The roll switch may go up and back between two audio blocks: note the press itself.
-        if (index == kRoll && plainValue >= 0.5f) rollPress_.store(true, std::memory_order_relaxed);
     }
 
     // Runs on resume and after a state load, possibly off the audio thread: only raise a flag.
@@ -460,8 +521,6 @@ public:
             pendingRecall_ = -1;
             requests_.store(0, std::memory_order_relaxed);
             stepResync_.store(true, std::memory_order_relaxed);
-            rollState_ = kRollIdle;
-            rollPress_.store(false, std::memory_order_relaxed);
         }
         // The buttons are toggles on screen, so every flip by the user is a press. A flip to off that we
         // made ourselves (switching the light off once the idea landed) is not.
@@ -495,7 +554,7 @@ public:
                 keyHit_.store(true, std::memory_order_relaxed);
             }
         sampleClock_ += n;
-        const bool atOnce = !running || !getBool(kOnBar);   // changes other than the re-rolls need not wait
+        const bool atOnce = !running || waitMode() == 0;   // changes other than the re-rolls need not wait
         if (pendingRecall_ >= 0 && atOnce) recall();
         else if (pendingMask_ && !running) commit();
         staleMask_ = refreshPatterns(atOnce || !current_[0].valid);
@@ -517,10 +576,6 @@ public:
         {
             if (wasRunning_) releaseAll();
             wasRunning_ = false;
-            rollPress_.store(false, std::memory_order_relaxed);   // a press while stopped rolls nothing later
-            rollState_ = kRollIdle;
-            switchSpent_ = getBool(kRoll);                        // up while stopped: no roll at the start
-            if (getBool(kRollTap)) { tapSpent_ = true; rollTapClear_.store(true, std::memory_order_relaxed); }
             alsa_.flush();
             publishClock(t);
             return;
@@ -580,37 +635,6 @@ public:
         bool played = false;
         prevStart_ = start; prevEnd_ = end; havePrevEnd_ = true;
 
-        // The key arms a roll while it is lit; the switch arms one when it goes up (a turn up and back between two
-        // blocks counts), and has had its roll until it has been down again.
-        const bool tapLit = getBool(kRollTap), switchUp = getBool(kRoll);
-        if (!tapLit) tapSpent_ = false;
-        const bool tapWant = tapLit && !tapSpent_;
-        bool rollArm = rollPress_.exchange(false, std::memory_order_relaxed) && !switchSpent_;
-        if (switchUp) { rollArm = rollArm || !switchSpent_; switchSpent_ = true; }
-        else switchSpent_ = false;
-        bool rollFresh = jumped, landNow = false;
-        if (started) rollState_ = kRollIdle;
-        else if (jumped && rollState_ == kRollOnce)
-        {
-            // The position jumped under an armed roll (the loop wrapped): one that had begun lands here, on the
-            // loop start; one that had not is armed again from the new position.
-            if (rollBegun_) landNow = true;
-            else { rollState_ = kRollIdle; rollArm = true; }
-        }
-        if (rollState_ == kRollIdle && (tapWant || rollArm) && !countIn_ && !landNow)
-        {
-            const bool bar = getBool(kOnBar);
-            const double span = bar ? 4.0 : 1.0;                        // lands on the bar line, or on the beat
-            rollLand_ = (std::floor(start / span + 1e-9) + 1.0) * span;
-            if (rollLand_ - start < 0.25) rollLand_ += span;            // too late for this one: the next
-            rollStart_ = rollLand_ - (bar ? 1.0 : 0.5);                 // armed later than that, it starts at once and is shorter
-            rollState_ = kRollOnce; rollByKey_ = tapWant && !rollArm; rollBegun_ = false; rollFresh = true;
-        }
-        // The key touched again before its roll began takes it back.
-        if (rollState_ == kRollOnce && rollByKey_ && !tapWant && !rollBegun_ && start < rollStart_) rollState_ = kRollIdle;
-        // Whether the roll has the closed hat at this position (the pattern's own is then left out).
-        const auto rollAt = [&](double ppq) { return rollState_ != kRollIdle && ppq >= rollStart_ - 1e-9 && ppq <= rollLand_ + 1e-9; };
-
         for (int64_t k = (int64_t)std::floor(start * 4.0) - 1; ; ++k)
         {
             const double when = (double)k * 0.25 + ((k & 1) ? swingPpq : 0.0);
@@ -626,57 +650,10 @@ public:
             lastStep_ = k;
             if (countIn_) continue;
             const int offset = mpc::clamp((int)((when - start) / ppqPerSample), 0, n - 1);
-            playStep(k, offset, n, stepSamples, rollAt(when));
+            playStep(k, offset, n, stepSamples);
             played = true;
         }
         playedPrev_ = played;
-
-        // Roll hits: the lines of the rate's grid in this block, counted from the song start so that they fall in time.
-        if (rollState_ != kRollIdle && !countIn_)
-        {
-            const bool out = getBool(kSend) && getBool(kTrackSend + kDrums);   // silent otherwise, but it still runs and lands
-            const int rate = mpc::clamp(getInt(kRollRate), 0, 3);
-            const double perBeat = kRollPerBeat[rate];
-            const int64_t per = (int64_t)perBeat;
-            if (rollFresh || rate != rollRate_) { rollLast_ = (int64_t)std::ceil(start * perBeat - 1e-6) - 1; rollRate_ = rate; }
-            const int channel = mpc::clamp(getInt(kChannel + kDrums), 0, 15), note = mpc::clamp(getInt(kKitNote + kHatPad), 0, 127);
-            const float level = mpc::clamp(get(kLevel), 25.0f, 125.0f) * 0.01f;
-            const double hitSamples = 4.0 * stepSamples / perBeat;
-            const auto hit = [&](double velocity, int offset, double when)
-            {
-                rollBegun_ = true;
-                if (!out) return;
-                int left = (int)(0.5 * hitSamples) - (n - offset);
-                if (left < 1) left = 1;
-                strike(kDrums, channel, note, (int)std::lround((velocity + (double)(nextRandom() % 7u) - 3.0) * level), left);
-                hitStep_[kDrums] = (int64_t)std::floor(when * 4.0 + 1e-6);
-            };
-            // It landed: the key goes out.
-            const auto landed = [&]
-            {
-                if (getBool(kRollTap)) { tapSpent_ = true; rollTapClear_.store(true, std::memory_order_relaxed); }
-                rollState_ = kRollIdle;
-            };
-            if (landNow) { hit(kRollLandVel, 0, start); landed(); }
-            for (int64_t j = rollLast_ + 1; rollState_ != kRollIdle; ++j)
-            {
-                const double when = (double)j / perBeat;
-                if (when >= end) break;
-                if (when >= loopEnd - 1e-9 && start < loopEnd - 1e-9) break;   // on the loop point: after the wrap
-                rollLast_ = j;
-                if (j < 0 || start - when > oneBlock) continue;
-                if (when < rollStart_ - 1e-9) continue;   // armed, not yet begun
-                const int offset = mpc::clamp((int)((when - start) / ppqPerSample), 0, n - 1);
-                if (when >= rollLand_ - 1e-9) { hit(kRollLandVel, offset, when); landed(); continue; }
-                // Into the landing it speeds up, a rate at a time, to the Roll rate (1/64 comes from 1/16, the
-                // others from half their rate), counted back from the landing so that the last hits lead in evenly.
-                const double u = mpc::clamp((when - rollStart_) / (rollLand_ - rollStart_), 0.0, 1.0);
-                const int stages = per % 16 == 0 ? 3 : 2;
-                const int64_t every = (int64_t)1 << (stages - 1 - std::min(stages - 1, (int)(u * stages)));
-                if (((int64_t)std::llround(rollLand_ * perBeat) - j) % every != 0) continue;
-                hit(46.0 + 64.0 * u, offset, when);
-            }
-        }
 
         alsa_.flush();
         publishClock(t);
@@ -706,9 +683,23 @@ public:
             else out = std::string(kKeys[mpc::clamp((int)std::lround(sn.values[1]), 0, 11)]) + " " + kStyles[mpc::clamp((int)std::lround(sn.values[3]), 0, kNumStyles - 1)].name;
             return true;
         }
+        if (index >= kChord && index < kChord + kChordCells)   // a bar's chord, or its two
+        {
+            const int code = (int)std::lround(plainValue);
+            out = chordName(code % 128);
+            if (code / 128) out += " " + chordName(code / 128);
+            if (out.empty()) out = " ";
+            return true;
+        }
+        if (index == kBarText)
+        {
+            const int code = mpc::clamp((int)std::lround(plainValue), 0, 63);
+            out = std::to_string(code / 8 + 1) + "/" + std::to_string(code % 8 + 1);
+            return true;
+        }
         if (index == kPos)   // bar:beat:step, assuming 4/4; bars before the song start (a count-in) are negative
         {
-            if (alsa_.failed()) { out = "ERR"; return true; }
+            if (alsa_.failed() || sendTrouble_.load(std::memory_order_relaxed)) { out = "ERR"; return true; }
             if (!getBool(kSend)) { out = "OFF"; return true; }
             const int sig = timeSig_.load(std::memory_order_relaxed);
             if (sig != 404) { out = std::to_string(sig / 100) + "/" + std::to_string(sig % 100) + " !"; return true; }   // not 4/4: say so
@@ -809,7 +800,7 @@ private:
         info.name         = "Kwatuor";
         info.vendor       = "Kelta";   // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);   // must match plugin.json "uid"
-        info.version      = 900;    // 0.9.0.0
+        info.version      = 905;    // 0.9.5
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -820,6 +811,10 @@ private:
     static constexpr char kUid[5] = "KBK6";
 
     static int buttonParam(int b) { return b < kTracks ? kGen + b : kGenAll; }
+
+    // When a change is taken: 0 now, 1 on the bar line, 2 at the start of the pattern. The key on MAIN steps through
+    // them; On Bar is lit in both waiting modes, so a project saved before On Phrase existed means what it meant.
+    int waitMode() const { return getBool(kOnPhrase) ? 2 : (getBool(kOnBar) ? 1 : 0); }
 
     uint32_t nextRandom()   // audio thread (and the constructor)
     {
@@ -1080,8 +1075,6 @@ private:
             step = 2 * kStepsPerBar + (int)wrap((int64_t)std::floor(countInSamples_ * bpm / (60.0 * sampleRate_) * 4.0), kStepsPerBar);
         }
         clockStep_.store(step, std::memory_order_relaxed);
-        const int64_t now = (int64_t)std::floor(t.ppqPos * 4.0 + 1e-6);
-        for (int tr = 0; tr < kTracks; ++tr) flashShown_[tr].store(playing && !countIn_ && hitStep_[tr] == now ? 1 : 0, std::memory_order_relaxed);
         waitShown_.store((pendingRecall_ >= 0 ? kAllTracks : pendingMask_) | staleMask_, std::memory_order_relaxed);
         undoShown_.store(!haveUndo_ ? 0 : (redo_ ? 2 : 1), std::memory_order_relaxed);
         starShown_.store(favs_.favCount >= kFavSlots ? 2 : (saved_ ? 1 : 0), std::memory_order_relaxed);
@@ -1099,6 +1092,7 @@ private:
         shared.harmonySeed = state_.harmonySeed;
         // How much the shared chords move has its own knob; a track's Complexity is that track's business only.
         shared.harmonyComplexity = mpc::clamp(get(kHarmony), 0.0f, 100.0f) * 0.01f;
+        shared.section = mpc::clamp(getInt(kSection), 0, kNumSections - 1);
 
         uint32_t stale = 0;
         for (int t = 0; t < kTracks; ++t)
@@ -1121,17 +1115,66 @@ private:
             if (!apply) { stale |= 1u << t; continue; }
             generateIdea(patterns_[t], scratch_, state_.ideas[t], now.settings, now.track);
             current_[t] = now;
+            publishGrid(t);
+            if (t == kChords) publishChords(now.settings);
+            if (t == kDrums) sectionShown_.store(now.settings.section, std::memory_order_relaxed);
         }
         return stale;
+    }
+
+    // Audio thread: the chords the tracks now play, bar by bar, for the chord strip.
+    void publishChords(const Settings& s)
+    {
+        static Plan plan;   // too big for the audio thread's stack to carry twice; only this thread uses it
+        makePlan(s, true, plan);
+        const int bars = mpc::clamp(s.bars, 1, kMaxBars);
+        for (int b = 0; b < kMaxBars; ++b)
+        {
+            int code = 0;
+            if (b < bars)
+            {
+                const int first = chordCode(s.tonic, plan.chord.tone[2 * b]), second = chordCode(s.tonic, plan.chord.tone[2 * b + 1]);
+                code = first + (second != first ? 128 * second : 0);
+            }
+            chordShown_[b].store(code, std::memory_order_relaxed);
+        }
+        barsShown_.store(bars, std::memory_order_relaxed);
+    }
+
+    // Audio thread: a track's pattern as lit dots, a mask per step, for the note displays. Drums: a bit per sound.
+    // The others: a bit per row, the track's lowest note on row 0 and its highest on the top row (or lower, when the
+    // track spans less than the rows there are); a note lights its row for as long as it sounds.
+    void publishGrid(int t)
+    {
+        const Pattern& p = patterns_[t];
+        const int length = mpc::clamp(p.length, kStepsPerBar, kMaxSteps);
+        uint16_t rows[kMaxSteps] = {};
+        int lo = 127, hi = 0;
+        for (int i = 0; i < length; ++i) for (int v = 0; v < p.steps[i].count; ++v) { lo = std::min(lo, (int)p.steps[i].note[v]); hi = std::max(hi, (int)p.steps[i].note[v]); }
+        const int span = std::max(kPitchRows - 1, hi - lo);
+        for (int i = 0; i < length; ++i)
+        {
+            const Step& st = p.steps[i];
+            for (int v = 0; v < st.count; ++v)
+            {
+                if (t == kDrums) { rows[i] |= (uint16_t)(1u << mpc::clamp(st.note[v] - kDrumBaseNote, 0, kDrumPads - 1)); continue; }
+                const uint16_t bit = (uint16_t)(1u << mpc::clamp(((int)st.note[v] - lo) * (kPitchRows - 1) / span, 0, kPitchRows - 1));
+                const int steps = mpc::clamp((int)std::floor(st.gate + 0.2f), 1, length);
+                for (int k = 0; k < steps; ++k) rows[(i + k) % length] |= bit;
+            }
+        }
+        for (int i = 0; i < kMaxSteps; ++i) gridShown_[t][i].store(i < length ? rows[i] : (uint16_t)0, std::memory_order_relaxed);
+        lengthShown_[t].store(length, std::memory_order_relaxed);
     }
 
     // ---- playback ----------------------------------------------------------------------------
     static int64_t wrap(int64_t k, int64_t length) { const int64_t m = k % length; return m < 0 ? m + length : m; }
 
-    // rolling: the roll plays the closed hat at this moment, so the pattern's own is left out.
-    void playStep(int64_t k, int offset, int blockFrames, double stepSamples, bool rolling)
+    void playStep(int64_t k, int offset, int blockFrames, double stepSamples)
     {
-        if (wrap(k, kStepsPerBar) == 0) { land(); staleMask_ = refreshPatterns(); }   // the bar line: what was waiting lands
+        // The bar line, or with On phrase the start of the pattern: what was waiting lands.
+        const int64_t every = waitMode() == 2 ? (int64_t)patterns_[kDrums].length : (int64_t)kStepsPerBar;
+        if (wrap(k, every) == 0) { land(); staleMask_ = refreshPatterns(); }
 
         const float level = mpc::clamp(get(kLevel), 25.0f, 125.0f) * 0.01f;
         for (int tr = 0; tr < kTracks; ++tr)
@@ -1141,7 +1184,6 @@ private:
             const Pattern& p = patterns_[tr];
             const Step& st = p.steps[wrap(k, p.length)];
             if (!st.count) continue;
-            hitStep_[tr] = k;   // a note starts here: the track's step strip flashes
 
             if (tr != kDrums) for (Held& h : held_[tr]) noteOff(h);   // a new hit replaces what the track was holding
             uint8_t notes[kMaxVoices];
@@ -1151,7 +1193,6 @@ private:
             if (left < 1) left = 1;
             for (int v = 0; v < st.count; ++v)
             {
-                if (tr == kDrums && rolling && st.note[v] - kDrumBaseNote == kHatPad) continue;
                 strike(tr, channel, notes[v], (int)std::lround((float)st.vel[v] * level), left);   // every note has its own loudness
             }
         }
@@ -1222,9 +1263,6 @@ private:
             show(kFavLook, (float)starShown_.load(std::memory_order_relaxed), 0.5f);
             // Edit: a loaded project never opens with the crosses showing.
             if (skip && getBool(kFavEdit)) { set(kFavEdit, 0.0f); notifyHostParameterChanged(kFavEdit); }
-            for (int rollParam : {(int)kRoll, (int)kRollTap})                                       // nor with a roll armed
-                if (skip && getBool(rollParam)) { set(rollParam, 0.0f); notifyHostParameterChanged(rollParam); }
-            if (rollTapClear_.exchange(false, std::memory_order_relaxed) && getBool(kRollTap)) { set(kRollTap, 0.0f); notifyHostParameterChanged(kRollTap); }   // it landed
             const bool edit = getBool(kFavEdit);
             for (int i = 0; i < kFavSlots; ++i)
             {
@@ -1304,8 +1342,14 @@ private:
             if (step >= 0) { clockHeld_ = step; clockIdle_ = 0; }
             else if (++clockIdle_ < 4) step = clockHeld_;
             else clockHeld_ = -1;
-            // The MIDI lens: red when the port did not open, grey when sending is switched off; then the clocks stay dark.
-            const int lens = alsa_.failed() ? 0 : (getBool(kSend) ? 1 : 2);
+            // A note that was lost or sent late shows as an error for two seconds.
+            const unsigned trouble = alsa_.trouble();
+            if (trouble != troubleSeen_) { troubleSeen_ = trouble; troubleTicks_ = 80; }
+            else if (troubleTicks_ > 0) --troubleTicks_;
+            sendTrouble_.store(troubleTicks_ > 0, std::memory_order_relaxed);
+            // The MIDI lens: red when the port did not open or a note did not get through, grey when sending is
+            // switched off; then the clocks stay dark.
+            const int lens = (alsa_.failed() || troubleTicks_ > 0) ? 0 : (getBool(kSend) ? 1 : 2);
             show(kStatus, (float)lens, 0.5f);
             if (lens != 1) step = -1;
             show(kClock, step < 0 ? 0.0f : (float)(1 + step + (waiting && step < 2 * kStepsPerBar ? kStepsPerBar : 0)), 0.5f);
@@ -1313,8 +1357,38 @@ private:
             {
                 const bool waits = (waiting & (1u << t)) != 0;
                 show(kStrip + t, step < 0 ? 0.0f : (float)(1 + step + (waits && step < 2 * kStepsPerBar ? kStepsPerBar : 0)), 0.5f);
-                show(kStripFlash + t, step >= 0 && step < kStepsPerBar && flashShown_[t].load(std::memory_order_relaxed) ? (float)(1 + step) : 0.0f, 0.5f);
             }
+            // The wait key steps through Now, On bar, On phrase.
+            if (pressed(kWaitKey))
+            {
+                const int next = (waitMode() + 1) % 3;
+                set(kOnBar, next >= 1 ? 1.0f : 0.0f); notifyHostParameterChanged(kOnBar);
+                set(kOnPhrase, next == 2 ? 1.0f : 0.0f); notifyHostParameterChanged(kOnPhrase);
+            }
+            show(kWaitLook, (float)waitMode(), 0.5f);
+            // The note displays: the bar that plays (the first one while stopped), four bits to a parameter.
+            const int64_t posNow = (int64_t)posStep_.load(std::memory_order_relaxed);
+            for (int t = 0; t < kTracks; ++t)
+            {
+                const int length = mpc::clamp(lengthShown_[t].load(std::memory_order_relaxed), kStepsPerBar, kMaxSteps);
+                const int bar = step >= 0 && step < kStepsPerBar ? (int)(wrap(posNow, length) / kStepsPerBar) : 0;
+                for (int col = 0; col < kGridCols; ++col)
+                {
+                    const unsigned mask = gridShown_[t][bar * kStepsPerBar + col].load(std::memory_order_relaxed);
+                    for (int nib = 0; nib < (t == kDrums ? kDrumNibs : kPitchNibs); ++nib)
+                        show(kGrid + gridParamOffset(t, col, nib), (float)((mask >> (4 * nib)) & 15u), 0.5f);
+                }
+                if (t == kDrums) show(kBarText, (float)(bar * 8 + length / kStepsPerBar - 1), 0.5f);
+            }
+            // The section keys: the one that plays, and the one that was chosen and waits for the bar line.
+            const int playing = sectionShown_.load(std::memory_order_relaxed), chosen = mpc::clamp(getInt(kSection), 0, kNumSections - 1);
+            for (int n = 0; n < kNumSections; ++n) show(kSecLook + n, n == playing ? 1.0f : (n == chosen ? 2.0f : 0.0f), 0.5f);
+            // The chord strip: the bars of the pattern, and the one the song is in.
+            const int bars = mpc::clamp(barsShown_.load(std::memory_order_relaxed), 1, kMaxBars);
+            const int barNow = step >= 0 && step < kStepsPerBar ? (int)wrap((int64_t)posStep_.load(std::memory_order_relaxed), (int64_t)bars * kStepsPerBar) / kStepsPerBar : -1;
+            const int firstBar = bars > kChordCells && barNow >= kChordCells ? kChordCells : 0;
+            for (int n = 0; n < kChordCells; ++n) show(kChord + n, (float)chordShown_[firstBar + n].load(std::memory_order_relaxed), 0.5f);
+            show(kChordLook, (float)chordLook(bars, barNow), 0.5f);
             // The position's text also carries the time-signature warning: when the signature changes, move the
             // number so that the host asks for the text again, even while stopped.
             const int sig = timeSig_.load(std::memory_order_relaxed);
@@ -1336,8 +1410,6 @@ private:
     int clockHeld_ = -1, clockIdle_ = 0;   // worker thread only
     std::atomic<int> clockStep_{-1};    // step in the bar that last played; -1 when stopped
     std::atomic<uint32_t> waitShown_{0};
-    int64_t  hitStep_[kTracks] = {kNoStep, kNoStep, kNoStep, kNoStep};   // audio thread: the step each track last started a note on
-    std::atomic<int> flashShown_[kTracks];
 
     struct Stepper { int target, up, down, lo, hi; };
     Stepper  steppers_[kNumSteppers];
@@ -1404,16 +1476,14 @@ private:
     double   prevStart_ = 0.0;
     double   learnedEnd_ = kNever;       // where the host's loop was last seen to wrap
     bool     playedPrev_ = false;        // a step went out in the previous block
-    std::atomic<bool> rollPress_{false}; // any thread -> audio: the roll switch went up
-    std::atomic<bool> rollTapClear_{false};   // audio -> worker: put the ROLL key out
-    int      rollState_ = kRollIdle;     // audio thread
-    bool     rollByKey_ = false;         // the armed roll came from the key: a second touch takes it back
-    bool     switchSpent_ = false;       // the switch is up and has armed its roll
-    bool     rollBegun_ = false;         // a hit of this roll has come up
-    bool     tapSpent_ = false;          // the lit key has had its roll; it is about to go out
-    double   rollStart_ = 0.0, rollLand_ = 0.0;   // song positions (in quarter notes): where it begins and where it lands
-    int64_t  rollLast_ = 0;              // the last line of the roll grid that was played
-    int      rollRate_ = -1;             // the rate that grid belongs to
+    std::atomic<int>  sectionShown_{kVerse};       // audio -> worker: the section the tracks play
+    std::atomic<int>  chordShown_[kMaxBars];        // audio -> worker: the chord code of each bar (see kChord)
+    std::atomic<int>  barsShown_{4};                // audio -> worker: the bars those chords cover
+    std::atomic<uint16_t> gridShown_[kTracks][kMaxSteps];   // audio -> worker: each track's pattern as lit dots (publishGrid)
+    std::atomic<int>  lengthShown_[kTracks];        // audio -> worker: the steps those cover
+    std::atomic<bool> sendTrouble_{false};    // worker -> UI: the MIDI readout says ERR
+    unsigned troubleSeen_ = 0;                // worker: the port's trouble count last seen
+    int troubleTicks_ = 0;                    // worker: ticks the error stays shown
 
     std::atomic<uint32_t> clearButtons_{0};
     std::atomic<uint32_t> selfCleared_{0};
