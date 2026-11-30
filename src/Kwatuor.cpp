@@ -87,7 +87,7 @@ enum ParamIndex
     kKey,           // choice: C..B
     kScale,         // choice: 20 scales
     kStyle,         // choice: 10 genres
-    kLength,        // choice: 1, 2, 4, 8 bars
+    kLengthOld,     // not used any more: the length when it was 1, 2, 4 or 8 bars (kLength took over); read once from older projects
     kSwing,         // 50..75 %, added to the style's own swing
     kGen,                               // x4 push button: re-roll this track
     kTrackSend = kGen + kTracks,        // x4 bool "On": off = this track sends nothing
@@ -149,7 +149,8 @@ enum ParamIndex
     kWaitLook,                          // display: 0 Now, 1 On bar, 2 On phrase
     kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 8 + bars - 1
     kGrid,                              // x224 display: the bar that plays, as lit dots (see gridParam)
-    kNumParams = kGrid + kGridParams
+    kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8 bars, never more than the host's loop holds
+    kNumParams
 };
 
 // Pad art: kArtHues patterns x kArtShapes sizes (the track's colour is fixed). A variation keeps the
@@ -173,12 +174,18 @@ inline std::string chordName(int code)
 // playing (0 = none). The skin has one picture per value.
 inline int chordLook(int bars, int playingBar)
 {
-    const int cells = bars < kChordCells ? bars : kChordCells;
+    // The looks, in the skin's order: 1, 2, 4 bars, bars 5 to 8, 3 bars, then bars 5, 5 to 6, 5 to 7; each with no
+    // cell lit and then each of its cells.
+    static const int kBase[2][kChordCells] = {{0, 2, 15, 5}, {19, 21, 24, 10}};
     const int page = bars > kChordCells && playingBar >= kChordCells ? 1 : 0;
+    const int cells = page ? bars - kChordCells : (bars < kChordCells ? bars : kChordCells);
     const int lit = playingBar < 0 ? 0 : 1 + playingBar % kChordCells;
-    return (cells == 1 ? 0 : cells == 2 ? 2 : 5 + 5 * page) + (lit > cells ? 0 : lit);
+    return kBase[page][cells - 1] + (lit > cells ? 0 : lit);
 }
-constexpr int kChordLooks = 15;
+constexpr int kChordLooks = 28;
+constexpr int kLengths = 5;
+inline int lengthBars(int choice) { static const int kBars[kLengths] = {1, 2, 4, 6, 8}; return kBars[choice < 0 ? 0 : (choice >= kLengths ? kLengths - 1 : choice)]; }
+inline int lengthWithin(int bars) { int c = kLengths - 1; while (c > 0 && lengthBars(c) > bars) --c; return c; }   // the longest choice that fits
 inline int gridParamOffset(int track, int col, int nib)
 {
     return track == kDrums ? col * kDrumNibs + nib : kGridCols * kDrumNibs + (track - 1) * kGridCols * kPitchNibs + col * kPitchNibs + nib;
@@ -320,7 +327,7 @@ public:
             for (const StyleDef& st : kStyles) styles.push_back(st.name);
             addParam(mpc::choiceParam("style", "Style", styles, kHouse));
         }
-        addParam(mpc::choiceParam("length",  "Length",  {"1 bar", "2 bars", "4 bars", "8 bars"}, 2));
+        addParam(mpc::choiceParam("length",  "Length Old", {"1 bar", "2 bars", "4 bars", "8 bars"}, 2));
         addParam(mpc::floatParam ("swing",   "Swing",   50.0f, 75.0f, 50.0f, "", 0));
 
         std::vector<std::string> channels;
@@ -416,6 +423,7 @@ public:
                     std::snprintf(name, sizeof name, "%s Grid %d%c", kTrackNames[t], col + 1, 'a' + nib);
                     addParam(mpc::intParam(id, name, 0, 15, 0, ""));
                 }
+        addParam(mpc::choiceParam("bars", "Length", {"1 bar", "2 bars", "4 bars", "6 bars", "8 bars"}, 2));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -427,7 +435,7 @@ public:
         auto program = []()
         {
             std::vector<float> v((size_t)kNumParams, 0.0f);
-            v[kLevel] = 100.0f; v[kAmount] = 3.0f; v[kStyle] = (float)kHouse; v[kLength] = 2.0f; v[kSwing] = 50.0f;
+            v[kLevel] = 100.0f; v[kAmount] = 3.0f; v[kStyle] = (float)kHouse; v[kLengthOld] = 2.0f; v[kLength] = 2.0f; v[kSwing] = 50.0f;
             for (int t = 0; t < kTracks; ++t)
             {
                 v[(size_t)(kTrackSend + t)] = 1.0f;
@@ -537,6 +545,14 @@ public:
         const bool running = t.valid && t.playing && t.ppqValid;
         if (t.valid) timeSig_.store(mpc::clamp(t.timeSigNumerator, 1, 99) * 100 + mpc::clamp(t.timeSigDenominator, 1, 99), std::memory_order_relaxed);
         if (t.valid && t.ppqValid) posStep_.store((int)std::floor(t.ppqPos * 4.0 + 1e-6), std::memory_order_relaxed);
+        // A sequence that loops holds the pattern to its own length: what lies past the loop would never play.
+        // Stopped, the last answer stands unless the host still names a loop.
+        if (t.valid)
+        {
+            const double loop = t.cycleEndPpq - t.cycleStartPpq;
+            if (t.cycling && loop >= 3.999) hostBars_.store(mpc::clamp((int)std::floor(loop / 4.0 + 1e-6), 1, kMaxBars), std::memory_order_relaxed);
+            else if (running) hostBars_.store(kMaxBars, std::memory_order_relaxed);
+        }
 
         // A setting moved and it was not us (our own changes are absorbed where they are made): the state is no longer
         // the Fav it was, and there is nothing to redo any more.
@@ -717,8 +733,9 @@ public:
         return false;
     }
 
-    // "TSR6": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
+    // "TSR7": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
     // then the Favs: how many values a snapshot has, how many Favs, and per Fav its idea, its values and its name.
+    // "TSR6" is the same with the length as it was then (1, 2, 4, 8 bars): it is read and brought over.
     // Anything else, earlier formats included, is ignored.
     void saveExtraState(std::vector<uint8_t>& out) override
     {
@@ -726,7 +743,7 @@ public:
         std::unique_ptr<Favs> h(new Favs);
         IdeaState s;
         { std::lock_guard<std::mutex> lock(shadowMutex_); s = shadow_; *h = shadowFavs_; }
-        out.assign({'T', 'S', 'R', '6'});
+        out.assign({'T', 'S', 'R', '7'});
         auto put = [&out](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back((uint8_t)(v >> (8 * i))); };
         auto putIdea = [&](const IdeaState& st)
         {
@@ -752,7 +769,10 @@ public:
     void loadExtraState(const uint8_t* data, size_t size) override
     {
         const size_t ideaSize = 4 + kTracks * (4 * kSlots + 4 + kMaxSteps + 1), snapSize = ideaSize + 4 * kSnapValues + kNameSize;
-        if (size < 4 + ideaSize || std::memcmp(data, "TSR6", 4) != 0) return;
+        const bool older = size >= 4 && std::memcmp(data, "TSR6", 4) == 0;
+        if (size < 4 + ideaSize || (!older && std::memcmp(data, "TSR7", 4) != 0)) return;
+        const auto fromOld = [](float choice) { return (float)lengthWithin(1 << mpc::clamp((int)std::lround(choice), 0, 3)); };
+        if (older) set(kLength, fromOld(get(kLengthOld)));
         auto get32 = [](const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); };
         auto getIdea = [&](const uint8_t* p, IdeaState& st)
         {
@@ -786,6 +806,9 @@ public:
                 p += kNameSize;
             };
             for (int i = 0; i < h->favCount; ++i) getSnap(h->fav[i]);
+            if (older)
+                for (int v = 0; v < kSnapShared; ++v)
+                    if (snapParam(v) == kLength) for (int i = 0; i < h->favCount; ++i) h->fav[i].values[v] = fromOld(h->fav[i].values[v]);
         }
         std::lock_guard<std::mutex> lock(shadowMutex_);
         shadow_ = s;
@@ -800,7 +823,7 @@ private:
         info.name         = "Kwatuor";
         info.vendor       = "Kelta";   // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);   // must match plugin.json "uid"
-        info.version      = 905;    // 0.9.5
+        info.version      = 906;    // 0.9.6
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -1088,7 +1111,7 @@ private:
         shared.tonic = mpc::clamp(getInt(kKey), 0, 11);
         shared.style = mpc::clamp(getInt(kStyle), 0, kNumStyles - 1);
         shared.scale = mpc::clamp(getInt(kScale), 0, 19);
-        shared.bars = 1 << mpc::clamp(getInt(kLength), 0, 3);
+        shared.bars = std::min(lengthBars(getInt(kLength)), hostBars_.load(std::memory_order_relaxed));
         shared.harmonySeed = state_.harmonySeed;
         // How much the shared chords move has its own knob; a track's Complexity is that track's business only.
         shared.harmonyComplexity = mpc::clamp(get(kHarmony), 0.0f, 100.0f) * 0.01f;
@@ -1366,6 +1389,11 @@ private:
                 set(kOnPhrase, next == 2 ? 1.0f : 0.0f); notifyHostParameterChanged(kOnPhrase);
             }
             show(kWaitLook, (float)waitMode(), 0.5f);
+            // Length never asks for more bars than the host's loop holds: it steps back to the longest that fits.
+            {
+                const int fits = lengthWithin(hostBars_.load(std::memory_order_relaxed));
+                if (getInt(kLength) > fits) { set(kLength, (float)fits); notifyHostParameterChanged(kLength); }
+            }
             // The note displays: the bar that plays (the first one while stopped), four bits to a parameter.
             const int64_t posNow = (int64_t)posStep_.load(std::memory_order_relaxed);
             for (int t = 0; t < kTracks; ++t)
@@ -1403,6 +1431,7 @@ private:
 
     AlsaOut  alsa_;
     double   sampleRate_ = 44100.0;
+    std::atomic<int> hostBars_{kMaxBars};   // audio -> worker: the bars the host's loop holds (kMaxBars when it does not loop)
     std::atomic<int> posStep_{0};       // host song position in 1/16 steps
     std::atomic<int> timeSig_{404};     // the host's time signature, numerator * 100 + denominator
     int sigShown_ = 404;                // worker thread only

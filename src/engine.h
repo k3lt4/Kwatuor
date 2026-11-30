@@ -572,10 +572,10 @@ inline void makePlan(const Settings& s, bool pitched, Plan& plan)
         chord[b] = rank[b] < reveal ? degreeOf(e) : chord[b - 1];
     }
     for (int b = 0; b < bars; ++b) ch.root[2 * b] = ch.root[2 * b + 1] = chord[b];
-    if (bars == 8 && rank[7] < reveal)                 // the last bar of eight turns round, in two chords when it can
+    if (bars > 4 && rank[bars - 1] < reveal)           // the last bar of more than four turns round, in two chords when it can
     {
-        ch.root[14] = tpl[3] == kTurn ? role[kSub][0] : role[kTurn][0];
-        ch.root[15] = role[kTurn][0];
+        ch.root[2 * bars - 2] = tpl[3] == kTurn ? role[kSub][0] : role[kTurn][0];
+        ch.root[2 * bars - 1] = role[kTurn][0];
     }
     if (bars == 1) ch.root[1] = rank[1] < 0.6f * reveal ? degreeOf(3) : 0;
     // High Complexity, in styles that like it: a passing chord on the second half of a bar, a step below the chord

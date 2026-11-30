@@ -185,7 +185,7 @@
           "version": 3,
           "knobType": "FilmStrip",
           "filmStrip": "sel_length.png",
-          "numFrames": 4,
+          "numFrames": 5,
           "invert": false,
           "dragOrientation": "Vertical",
           "handleName": "Data"
@@ -1720,6 +1720,16 @@
      "8/6",
      "8/7",
      "8/8"
+    ]
+   },
+   {
+    "key": "Parameter 455",
+    "value": [
+     "1 bar",
+     "2 bars",
+     "4 bars",
+     "6 bars",
+     "8 bars"
     ]
    }
   ],
@@ -9901,7 +9911,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 6"
+          "value": "Parameter 455"
          }
         ]
        },
@@ -9983,7 +9993,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "chords.png",
-         "numFrames": 15,
+         "numFrames": 28,
          "handleName": "Data"
         }
        },

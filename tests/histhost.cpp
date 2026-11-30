@@ -302,6 +302,29 @@ int main(int, char** argv)
         run(200);
     }
 
+    // A project saved when Length was 1, 2, 4 or 8 bars keeps its length.
+    {
+        void* chunk = nullptr;
+        VstIntPtr size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
+        const std::string before((const char*)chunk, (size_t)size);
+        const char* want[2] = {"4 bars", "8 bars"};
+        for (int k = 0; k < 2; ++k)
+        {
+            setp("Length Old", k ? 1.0f : 2.0f / 3.0f); setp("Length", 0.0f);
+            size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
+            std::string old((const char*)chunk, (size_t)size);
+            const size_t mark = old.find("TSR7"), id = old.find(std::string("\x04") + "bars");
+            check(mark != std::string::npos && id != std::string::npos, "the project holds the new mark and the new Length");
+            if (mark == std::string::npos || id == std::string::npos) break;
+            old[mark + 3] = '6'; old[id + 1] = 'x';                    // as it was saved then: the old mark, no new Length
+            e->dispatcher(e, effSetChunk, 0, (VstIntPtr)old.size(), (void*)old.data(), 0);
+            run(300);
+            check(text("Length") == want[k], k ? "an older project with 8 bars loads with 8 bars" : "an older project with 4 bars loads with 4 bars");
+        }
+        e->dispatcher(e, effSetChunk, 0, (VstIntPtr)before.size(), (void*)before.data(), 0);
+        run(200);
+    }
+
     // A style chosen by hand brings its Gate and Long Notes; a recall or an Undo brings back its own.
     {
         const auto pct = [&text](const char* n) { return std::atoi(text(n).c_str()); };
@@ -342,22 +365,38 @@ int main(int, char** argv)
         playBlocks(700);                                               // a bar and a little
         check(shows("Look Chorus", 2) == 1 && shows("Look Verse", 2) == 0, "it is taken on the bar line");
         stop();
-        setp("Length", 2.0f / 3.0f); setp("Harmony", 0.35f); run(250);
+        setp("Length", 0.5f); setp("Harmony", 0.35f); run(250);
         check(!blank("Chord 1") && !blank("Chord 2") && !blank("Chord 3") && !blank("Chord 4"), "four bars show four chords");
-        check(shows("Chord Look", 14) == 5, "stopped, no cell of the chord strip is lit");
+        check(shows("Chord Look", 27) == 5, "stopped, no cell of the chord strip is lit");
         setp("Harmony", 0.0f); run(250);
         check(text("Chord 1") == text("Chord 2") && text("Chord 1") == text("Chord 4") && text("Chord 1").find(' ') == std::string::npos, "with Harmony at 0 every bar shows the same single chord");
         setp("Length", 0.0f); run(250);
-        check(!blank("Chord 1") && blank("Chord 2") && blank("Chord 4") && shows("Chord Look", 14) == 0, "one bar shows one chord");
+        check(!blank("Chord 1") && blank("Chord 2") && blank("Chord 4") && shows("Chord Look", 27) == 0, "one bar shows one chord");
         setp("Length", 1.0f); setp("Harmony", 0.6f);
         ppq = 16.25; playBlocks(30);                                   // bar 5 of 8
         const std::string fifth = text("Chord 1");
-        check(shows("Chord Look", 14) == 11, "with eight bars the strip shows the half that plays, and the bar that plays is lit");
+        check(shows("Chord Look", 27) == 11, "with eight bars the strip shows the half that plays, and the bar that plays is lit");
         ppq = 0.25; playBlocks(30);
-        check(shows("Chord Look", 14) == 6, "and the first half again from the top");
+        check(shows("Chord Look", 27) == 6, "and the first half again from the top");
         (void)fifth;
+        // A sequence of six bars that loops: Length 8 gives six.
+        ti.cycleStartPos = 0.0; ti.cycleEndPos = 24.0;
+        ppq = 16.25;
+        for (int i = 0; i < 700; ++i)                                  // into bar 6: the new length is taken on the bar line
+        {
+            ti.flags = kVstTempoValid | kVstPpqPosValid | kVstTransportPlaying | kVstTransportCycleActive | kVstCyclePosValid;
+            ti.ppqPos = ppq; e->processReplacing(e, nullptr, outs, 128); ppq += 128 * 120.0 / (60.0 * 44100.0);
+        }
+        usleep(120000);
+        check(text("Bar Now") == "6/6", "a six-bar loop holds Length 8 to six bars");
+        check(shows("Chord Look", 27) == 23 && !blank("Chord 2") && blank("Chord 3"), "and the strip shows bars 5 and 6 only, the sixth lit");
+        check(text("Length") == "6 bars", "and Length steps back to six, the longest that fits");
+        ti.cycleEndPos = 0.0; playBlocks(700);
+        check(text("Length") == "6 bars" && text("Bar Now").find("/6") != std::string::npos, "without a loop Length stays where it was put");
+        setp("Length", 1.0f); playBlocks(700);
+        check(text("Bar Now").find("/8") != std::string::npos, "and eight bars can be chosen again");
         stop();
-        setp("Length", 2.0f / 3.0f); setp("Harmony", 0.35f);
+        setp("Length", 0.5f); setp("Harmony", 0.35f);
         setp("Section", 1.0f); run(250);
         press("F1 Recall"); run(400);
         check(shows("Section", 3) == 3, "a recalled Fav leaves the section where it is");
@@ -378,7 +417,7 @@ int main(int, char** argv)
         press("Wait Key"); run(200);
         check(shows("Wait Look", 2) == 1 && norm("On Bar") > 0.5f && norm("On Phrase") < 0.5f, "then back to On bar");
         // On phrase: four bars, a section chosen in bar 1 is still waiting in bar 2 and has landed in bar 5.
-        setp("Length", 2.0f / 3.0f); setp("Section", 1.0f / 3.0f); run(250);
+        setp("Length", 0.5f); setp("Section", 1.0f / 3.0f); run(250);
         press("Wait Key"); run(200);
         ppq = 16.25; playBlocks(20);
         e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);

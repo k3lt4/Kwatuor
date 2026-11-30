@@ -34,10 +34,10 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 | Track name | switch | DRUMS, BASS, CHORDS, MELODY: that track On or off. Off = the track sends nothing, and its tile goes dark |
 | Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a paler one has been chosen and waits. Saved with the project, not in a Fav |
 | Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
-| Length | 1, 2, 4, 8 bars | Pattern length |
+| Length | 1, 2, 4, 6, 8 bars | Pattern length. Never longer than the sequence that loops: in a 6-bar sequence Length stops at 6 |
 | Key | C..B | Root note. Touch the KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lamp on the cap flashes |
 | Scale | 20 scales | Major by default |
-| Chords | display | The chord of each bar by name, the bar that plays outlined. With eight bars it shows the half that plays |
+| Chords | display | The chord of each bar by name, the bar that plays outlined. Past four bars it shows the half that plays |
 | Star | push | Keep the current state as a Fav. Lit while the current state is a Fav, plain once anything changes, grey (and inactive) when all ten slots are full |
 | UNDO | push | Back to the state before the last re-roll or Fav recall (one level). It then reads REDO and comes forward again; a setting changed by hand turns it back to UNDO. It restores what a Fav holds |
 | MIDI readout | display, switch | The song position as bar:beat:step. Touch it to stop sending, at once: it reads OFF, the notes that sound are ended and the play lines stay dark; the re-rolls still work. Touch it again to send (saved with the project, not in a Fav). When the MPC is not in 4/4 it shows the MPC's time signature with a "!". ERR: the MIDI port did not open, or a note could not be sent |

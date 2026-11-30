@@ -136,6 +136,7 @@ static void checkPattern(const Pattern& pat, const Settings& s, const TrackSetti
     if (hits == 0) fail("%s: empty: style %d seed %u role %d type %d dens %.1f", what, s.style, seed, role, s.type, s.density);
 }
 
+static const int kBarCounts[8] = {1, 2, 4, 8, 3, 6, 5, 7};   // what Length offers, and what a shorter sequence leaves of it
 int main(int argc, char** argv)
 {
     const bool show = argc > 1;
@@ -183,7 +184,7 @@ int main(int argc, char** argv)
                 for (int type = 0; type < kNumTypes; ++type)
                     for (int role = 0; role < kNumRoles; ++role)
                     {
-                        Settings s; s.style = s9; s.scale = scale; s.type = type; s.bars = 1 << (seed % 4); s.tonic = seed % 12;
+                        Settings s; s.style = s9; s.scale = scale; s.type = type; s.bars = kBarCounts[seed % 8]; s.tonic = seed % 12;
                         s.density = (float)(seed % 11) / 10.0f; s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = (float)(seed % 5) / 4.0f;
                         s.harmonySeed = seed * 31; s.harmonyComplexity = s.complexity; s.longNotes = (float)(seed % 4) / 3.0f;
                         TrackSettings t; t.role = role; t.voices = 1 + (seed + role) % (role == kDrums ? 8 : 4); t.octave = (int)(seed % 7) - 3;
@@ -207,7 +208,7 @@ int main(int argc, char** argv)
             for (int role = 0; role < kNumRoles; ++role)
                 for (int type = 0; type < (role == kDrums ? 1 : (int)kNumTypes); ++type)
                 {
-                    Settings s; s.style = s9; s.scale = (int)((seed * 3 + (uint32_t)s9) % 20); s.type = type; s.bars = 1 << (seed % 4); s.tonic = 0;
+                    Settings s; s.style = s9; s.scale = (int)((seed * 3 + (uint32_t)s9) % 20); s.type = type; s.bars = kBarCounts[seed % 8]; s.tonic = 0;
                     s.density = 0.3f + 0.05f * (float)(seed % 9); s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = 0.6f;
                     s.harmonySeed = seed * 53 + 7; s.harmonyComplexity = 0.1f * (float)(seed % 8); s.longNotes = 0.0f;
                     TrackSettings t; t.role = role; t.voices = role == kDrums ? 4 + (int)(seed % 5) : 1 + (int)(seed % 4); t.octave = 0;
@@ -366,7 +367,7 @@ int main(int argc, char** argv)
         for (uint32_t seed = 1; seed <= 120u; ++seed)
             for (int role = 0; role < kNumRoles; ++role)
             {
-                Settings s; s.style = s9; s.scale = (int)(seed % 20); s.bars = 1 << (seed % 4); s.tonic = seed % 12;
+                Settings s; s.style = s9; s.scale = (int)(seed % 20); s.bars = kBarCounts[seed % 8]; s.tonic = seed % 12;
                 s.density = 0.2f + (float)(seed % 7) / 10.0f; s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = 0.6f;
                 s.harmonySeed = seed * 31; s.harmonyComplexity = 0.35f; s.longNotes = (float)(seed % 4) / 6.0f;
                 TrackSettings t; t.role = role; t.voices = role == kDrums ? kDrumPads : 1 + (seed + role) % 3;
