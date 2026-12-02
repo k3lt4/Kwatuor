@@ -149,7 +149,7 @@ enum ParamIndex
     kWaitLook,                          // display: 0 Now, 1 On bar, 2 On phrase
     kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 8 + bars - 1
     kGrid,                              // x224 display: the bar that plays, as lit dots (see gridParam)
-    kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8 bars, never more than the host's loop holds
+    kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8 bars; in a loop of the host, only those that go into it
     kNumParams
 };
 
@@ -185,7 +185,16 @@ inline int chordLook(int bars, int playingBar)
 constexpr int kChordLooks = 28;
 constexpr int kLengths = 5;
 inline int lengthBars(int choice) { static const int kBars[kLengths] = {1, 2, 4, 6, 8}; return kBars[choice < 0 ? 0 : (choice >= kLengths ? kLengths - 1 : choice)]; }
-inline int lengthWithin(int bars) { int c = kLengths - 1; while (c > 0 && lengthBars(c) > bars) --c; return c; }   // the longest choice that fits
+// A loop of the host only takes the lengths that go into it a whole number of times: any other would start again
+// before the loop ends, and a recording of the loop would hold its first bars twice. loopBars 0: no loop, any length.
+inline bool lengthFits(int choice, int loopBars) { return loopBars <= 0 || loopBars % lengthBars(choice) == 0; }
+// The nearest choice that fits, looking down (dir < 0) or up; -1 when there is none that way. One bar always fits.
+inline int lengthNear(int choice, int loopBars, int dir)
+{
+    for (int c = choice; c >= 0 && c < kLengths; c += dir < 0 ? -1 : 1) if (lengthFits(c, loopBars)) return c;
+    return -1;
+}
+inline int lengthWithin(int bars) { int c = kLengths - 1; while (c > 0 && lengthBars(c) > bars) --c; return c; }   // the longest choice of at most so many bars
 inline int gridParamOffset(int track, int col, int nib)
 {
     return track == kDrums ? col * kDrumNibs + nib : kGridCols * kDrumNibs + (track - 1) * kGridCols * kPitchNibs + col * kPitchNibs + nib;
@@ -545,13 +554,13 @@ public:
         const bool running = t.valid && t.playing && t.ppqValid;
         if (t.valid) timeSig_.store(mpc::clamp(t.timeSigNumerator, 1, 99) * 100 + mpc::clamp(t.timeSigDenominator, 1, 99), std::memory_order_relaxed);
         if (t.valid && t.ppqValid) posStep_.store((int)std::floor(t.ppqPos * 4.0 + 1e-6), std::memory_order_relaxed);
-        // A sequence that loops holds the pattern to its own length: what lies past the loop would never play.
+        // The bars of the host's loop, which Length has to go into (lengthFits).
         // Stopped, the last answer stands unless the host still names a loop.
         if (t.valid)
         {
             const double loop = t.cycleEndPpq - t.cycleStartPpq;
-            if (t.cycling && loop >= 3.999) hostBars_.store(mpc::clamp((int)std::floor(loop / 4.0 + 1e-6), 1, kMaxBars), std::memory_order_relaxed);
-            else if (running) hostBars_.store(kMaxBars, std::memory_order_relaxed);
+            if (t.cycling && loop >= 3.999) loopBars_.store(mpc::clamp((int)std::floor(loop / 4.0 + 1e-6), 1, 9999), std::memory_order_relaxed);
+            else if (running) loopBars_.store(0, std::memory_order_relaxed);
         }
 
         // A setting moved and it was not us (our own changes are absorbed where they are made): the state is no longer
@@ -823,7 +832,7 @@ private:
         info.name         = "Kwatuor";
         info.vendor       = "Kelta";   // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);   // must match plugin.json "uid"
-        info.version      = 906;    // 0.9.6
+        info.version      = 907;    // 0.9.7
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -1111,7 +1120,7 @@ private:
         shared.tonic = mpc::clamp(getInt(kKey), 0, 11);
         shared.style = mpc::clamp(getInt(kStyle), 0, kNumStyles - 1);
         shared.scale = mpc::clamp(getInt(kScale), 0, 19);
-        shared.bars = std::min(lengthBars(getInt(kLength)), hostBars_.load(std::memory_order_relaxed));
+        shared.bars = lengthBars(lengthNear(mpc::clamp(getInt(kLength), 0, kLengths - 1), loopBars_.load(std::memory_order_relaxed), -1));
         shared.harmonySeed = state_.harmonySeed;
         // How much the shared chords move has its own knob; a track's Complexity is that track's business only.
         shared.harmonyComplexity = mpc::clamp(get(kHarmony), 0.0f, 100.0f) * 0.01f;
@@ -1389,10 +1398,25 @@ private:
                 set(kOnPhrase, next == 2 ? 1.0f : 0.0f); notifyHostParameterChanged(kOnPhrase);
             }
             show(kWaitLook, (float)waitMode(), 0.5f);
-            // Length never asks for more bars than the host's loop holds: it steps back to the longest that fits.
+            // Length only stands on a value that goes into the host's loop. Moved onto one that does not, it goes on
+            // the way it was moved, to the next that does; at the top it comes back down. The value it was last
+            // moved to is kept: a loop that does not take it lowers Length, and one that takes it again brings it back.
             {
-                const int fits = lengthWithin(hostBars_.load(std::memory_order_relaxed));
-                if (getInt(kLength) > fits) { set(kLength, (float)fits); notifyHostParameterChanged(kLength); }
+                const int loop = loopBars_.load(std::memory_order_relaxed), now = mpc::clamp(getInt(kLength), 0, kLengths - 1);
+                int want = now;
+                if (lengthWanted_ < 0) lengthWanted_ = now;
+                if (lengthSeen_ >= 0 && now != lengthSeen_)
+                {
+                    if (!lengthFits(now, loop))
+                    {
+                        if (now > lengthSeen_) want = lengthNear(now, loop, 1);
+                        if (want == now || want < 0) want = lengthNear(now, loop, -1);
+                    }
+                    lengthWanted_ = want;
+                }
+                else want = lengthNear(lengthWanted_, loop, -1);
+                if (want != now) { set(kLength, (float)want); notifyHostParameterChanged(kLength); }
+                lengthSeen_ = want;
             }
             // The note displays: the bar that plays (the first one while stopped), four bits to a parameter.
             const int64_t posNow = (int64_t)posStep_.load(std::memory_order_relaxed);
@@ -1431,7 +1455,9 @@ private:
 
     AlsaOut  alsa_;
     double   sampleRate_ = 44100.0;
-    std::atomic<int> hostBars_{kMaxBars};   // audio -> worker: the bars the host's loop holds (kMaxBars when it does not loop)
+    std::atomic<int> loopBars_{0};      // audio -> worker: the bars the host's loop holds (0 when it does not loop)
+    int      lengthSeen_ = -1;          // worker: Length as it last stood, to tell which way it was moved
+    int      lengthWanted_ = -1;        // worker: Length as it was last moved to, kept while the loop does not take it
     std::atomic<int> posStep_{0};       // host song position in 1/16 steps
     std::atomic<int> timeSig_{404};     // the host's time signature, numerator * 100 + denominator
     int sigShown_ = 404;                // worker thread only

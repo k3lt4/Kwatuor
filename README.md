@@ -34,7 +34,7 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 | Track name | switch | DRUMS, BASS, CHORDS, MELODY: that track On or off. Off = the track sends nothing, and its tile goes dark |
 | Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a paler one has been chosen and waits. Saved with the project, not in a Fav |
 | Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
-| Length | 1, 2, 4, 6, 8 bars | Pattern length. Never longer than the sequence that loops: in a 6-bar sequence Length stops at 6 |
+| Length | 1, 2, 4, 6, 8 bars | Pattern length. In a sequence that loops, only the lengths that go into it a whole number of times: a 6-bar sequence offers 1, 2 and 6, an 8-bar one 1, 2, 4 and 8. The pattern then never starts again before the loop ends |
 | Key | C..B | Root note. Touch the KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lamp on the cap flashes |
 | Scale | 20 scales | Major by default |
 | Chords | display | The chord of each bar by name, the bar that plays outlined. Past four bars it shows the half that plays |

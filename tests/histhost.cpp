@@ -390,7 +390,45 @@ int main(int, char** argv)
         usleep(120000);
         check(text("Bar Now") == "6/6", "a six-bar loop holds Length 8 to six bars");
         check(shows("Chord Look", 27) == 23 && !blank("Chord 2") && blank("Chord 3"), "and the strip shows bars 5 and 6 only, the sixth lit");
-        check(text("Length") == "6 bars", "and Length steps back to six, the longest that fits");
+        check(text("Length") == "6 bars", "and Length steps back to six, the longest that goes into the loop");
+        // Only lengths that go into the loop a whole number of times: the others are stepped over, the way Length was moved.
+        const auto loopOf = [&ppq](int loopBars)
+        {
+            ti.cycleEndPos = 4.0 * loopBars; ppq = 0.25;
+            for (int i = 0; i < 40; ++i)
+            {
+                ti.flags = kVstTempoValid | kVstPpqPosValid | kVstTransportPlaying | kVstTransportCycleActive | kVstCyclePosValid;
+                ti.ppqPos = ppq; e->processReplacing(e, nullptr, outs, 128); ppq += 128 * 120.0 / (60.0 * 44100.0);
+            }
+            usleep(120000);
+        };
+        setp("Length", 0.5f); usleep(120000);
+        check(text("Length") == "2 bars", "in a six-bar loop, down from 6 steps over 4 to 2");
+        setp("Length", 0.5f); usleep(120000);
+        check(text("Length") == "6 bars", "and up from 2 steps over 4 to 6");
+        loopOf(12);
+        setp("Length", 1.0f); usleep(120000);
+        check(text("Length") == "6 bars", "in a twelve-bar loop 8 does not go: Length comes back to 6");
+        setp("Length", 0.5f); usleep(120000);
+        check(text("Length") == "4 bars", "and 4 does");
+        loopOf(16);
+        setp("Length", 0.75f); usleep(120000);
+        check(text("Length") == "8 bars", "in a sixteen-bar loop, up from 4 steps over 6 to 8");
+        // The loop's length dialled from 4 to 8 passes 5, 6 and 7: Length comes back to where it was put.
+        setp("Length", 0.5f); usleep(120000);
+        loopOf(4);
+        check(text("Length") == "4 bars", "four bars in a four-bar loop");
+        loopOf(5);
+        check(text("Length") == "1 bar", "a five-bar loop only takes one bar");
+        loopOf(6);
+        check(text("Length") == "2 bars", "a six-bar loop takes two of the four");
+        loopOf(7);
+        check(text("Length") == "1 bar", "seven bars, one again");
+        loopOf(8);
+        check(text("Length") == "4 bars", "and at eight Length is back on the four it was put on");
+        loopOf(6);
+        setp("Length", 0.75f); usleep(120000);
+        check(text("Length") == "6 bars", "back in a six-bar loop, 6 can be chosen");
         ti.cycleEndPos = 0.0; playBlocks(700);
         check(text("Length") == "6 bars" && text("Bar Now").find("/6") != std::string::npos, "without a loop Length stays where it was put");
         setp("Length", 1.0f); playBlocks(700);
