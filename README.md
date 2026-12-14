@@ -6,7 +6,7 @@ The tracks are fixed: **Drums, Bass, Chords, Melody**. Press a track's K to re-r
 big K in the middle to re-roll all four. An idea can be played as an intro, a verse, a chorus or a break.
 
 Needs MPC OS 3.10.1 or later with External plugins enabled (Preferences, Enhancements (Beta)).
-Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not been tried. **4/4 only.**
+Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4/4 only.**
 
 ![Main page](docs/kwatuor-main.png)
 
