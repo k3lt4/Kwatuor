@@ -68,6 +68,7 @@ using namespace kwatuor;
 
 constexpr int kMinDrumPads = 4;   // kick, snare and the two hats always play; Pads adds percussion up to kDrumPads
 constexpr int kFavSlots = 10;   // kept states
+constexpr int kLiveSlots = 3;   // the slots A to C on MAIN: states stored and recalled while playing
 
 // The chord strip has four cells: the bars of the pattern, or with eight bars the half that is playing.
 constexpr int kChordCells = 4;
@@ -90,7 +91,7 @@ enum ParamIndex
     kLengthOld,     // not used any more: the length when it was 1, 2, 4 or 8 bars (kLength took over); read once from older projects
     kSwing,         // 50..75 %, added to the style's own swing
     kGen,                               // x4 push button: re-roll this track
-    kTrackSend = kGen + kTracks,        // x4 bool "On": off = this track sends nothing
+    kTrackSend = kGen + kTracks,        // x4 bool "On": off = this track sends nothing; while playing it is taken at once with Now, else on the bar line (onLive_)
     kChannel = kTrackSend + kTracks,    // x4 choice: 1..16 (index 0 = channel 1)
     kDensity = kChannel + kTracks,      // x4 %
     kComplexity = kDensity + kTracks,   // x4 %
@@ -141,7 +142,7 @@ enum ParamIndex
     kRoll,                              // so that what follows stays in place
     kRollTap,
     kSection,                           // choice: Intro, Verse, Chorus, Break: how the idea is read. Saved, not in a Fav
-    kSecLook,                           // x4 display, how a section key looks: 0 plain, 1 playing, 2 chosen and waiting for the bar line
+    kSecLook,                           // x4 display, how a section key looks: 0 plain, 1 playing, 2 chosen and waiting (it blinks between 2 and 0)
     kChord = kSecLook + kNumSections,   // x4 display: its text is the chord of a bar; the number is that chord's code (chordCode)
     kChordLook = kChord + kChordCells,  // display: how many cells of the chord strip are in use and which one is playing (chordLook)
     kOnPhrase,                          // switch: what waits, waits for the start of the pattern, not just the bar line (see waitMode)
@@ -150,6 +151,14 @@ enum ParamIndex
     kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 8 + bars - 1
     kGrid,                              // x224 display: the bar that plays, as lit dots (see gridParam)
     kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8 bars; in a loop of the host, only those that go into it
+    kOnLook,                            // x4 display, a track's On key: +1 the key is lit (it blinks while the switch waits), +2 the track is on
+    kSlotStore = kOnLook + kTracks,     // push button, Store: the next slot key pressed takes the current state; pressed again, it lets go
+    kSlotStoreLook,                     // display: 0 plain, 1 lit (it blinks while Store waits for a slot)
+    kSlotKey,                           // x6 push button, A to F: recalls the slot, or fills it after Store
+    kSlotLook = kSlotKey + kLiveSlots,  // x3 display: 0 holds a state, 1 it is the one that plays, 2 empty, 3 lit while it waits for its line
+    kBpmLook = kSlotLook + kLiveSlots,  // display, the tempo window: style * 3 + (0 the tempo suits the style, 1 it is too slow, 2 too fast)
+    kBpmFits,                           // display: its text is the host tempo while it suits the style, else blank (0)
+    kBpmOff,                            // display: its text is the host tempo while it does not, else blank (0)
     kNumParams
 };
 
@@ -246,6 +255,7 @@ struct IdeaState
 constexpr int kNameSize = 16;
 constexpr int kSnapShared = 7, kSnapPerTrack = 7, kSnapMusic = kSnapShared + kSnapPerTrack * kTracks, kSnapValues = kSnapMusic + kDrumPads;
 constexpr int kUndoSlot = kFavSlots;   // pendingRecall_: the undo copy instead of a Fav
+constexpr int kLiveBase = kUndoSlot + 1;   // pendingRecall_: from here on, a slot of MAIN
 inline int snapParam(int i)
 {
     static const int kShared[kSnapShared] = {kLevel, kKey, kScale, kStyle, kLength, kSwing, kHarmony};
@@ -263,6 +273,11 @@ struct Favs
 {
     Snapshot fav[kFavSlots];   // newest first
     int      favCount = 0;
+};
+struct LiveSlots
+{
+    Snapshot slot[kLiveSlots];
+    uint8_t  filled = 0;       // bit n: slot n holds a state
 };
 inline void pushFront(Snapshot* list, int& count, int capacity, const Snapshot& s)
 {
@@ -285,6 +300,27 @@ constexpr int kKitPresets[3][kDrumPads] = {
 // that the name fits its window.
 // The Gate and Long Notes a style brings when it is chosen, for Bass, Chords and Melody (%). First settings, by ear.
 struct StyleShape { float gate[kTracks - 1], longNotes[kTracks - 1]; };
+// The tempi a style is at home in, in BPM, in the order of kStyles. Half and double time count too (tempoLook).
+constexpr int kStyleBpm[kNumStyles][2] = {
+    {125, 140}, {118, 128}, {80, 100}, {165, 178}, {130, 150}, {100, 128}, {65, 90},
+    {95, 118}, {110, 160}, {60, 100}, {98, 116}, {88, 100}, {128, 136}, {132, 142}};
+
+// How a tempo sits with a style: 0 it suits it, as it is or read in half or double time; 1 too slow, 2 too fast,
+// towards the nearest of those readings.
+inline int tempoLook(int style, double bpm)
+{
+    const double lo = kStyleBpm[style][0], hi = kStyleBpm[style][1];
+    int look = 0; double least = 1e9;
+    for (const double reading : {1.0, 2.0, 0.5})
+    {
+        const double b = bpm * reading;
+        if (b >= lo - 0.5 && b <= hi + 0.5) return 0;
+        const double off = b < lo ? lo / b : b / hi;
+        if (off < least) { least = off; look = b < lo ? 1 : 2; }
+    }
+    return look;
+}
+
 constexpr StyleShape kStyleShape[kNumStyles] = {
     {{ 35,  30, 40}, { 0,  0,  5}},   // Techno: a short rolling bass, chord stabs
     {{ 60, 100, 50}, {15,  0, 25}},   // House: held chords (these are the defaults)
@@ -308,7 +344,8 @@ constexpr const char* kNameSecond[32] = {"Riff", "Loop", "Beat", "Drum", "Bass",
                                          "Fill", "Lick", "Break", "Drop", "Verse", "Coda", "Tone", "Hum", "Clap", "Kick", "Snare", "Synth", "Vibe", "Swing", "Pulse", "Wave"};
 // Requests from the worker thread (which watches the keys) to the audio thread (which owns the state).
 constexpr uint64_t kReqRand = 1ull, kReqFav = 1ull << 4, kReqCancel = 1ull << 5, kReqRecall = 1ull << 6, kReqDel = 1ull << 16,
-                   kReqPlay = 1ull << 26, kReqKitUp = 1ull << 34, kReqKitDown = 1ull << 35, kReqPreset = 1ull << 36, kReqUndo = 1ull << 39;
+                   kReqPlay = 1ull << 26, kReqKitUp = 1ull << 34, kReqKitDown = 1ull << 35, kReqPreset = 1ull << 36, kReqUndo = 1ull << 39,
+                   kReqSlotStore = 1ull << 40, kReqSlotRecall = 1ull << 46;   // x6 each
 
 } // namespace
 
@@ -433,6 +470,14 @@ public:
                     addParam(mpc::intParam(id, name, 0, 15, 0, ""));
                 }
         addParam(mpc::choiceParam("bars", "Length", {"1 bar", "2 bars", "4 bars", "6 bars", "8 bars"}, 2));
+        perTrack("on_look", "On Look", [](const char* i, const char* n, int) { return mpc::intParam(i, n, 0, 3, 3, ""); });
+        addParam(mpc::boolParam("slot_store", "Slot Store", false));
+        addParam(mpc::intParam("slot_store_look", "Slot Store Look", 0, 1, 0, ""));
+        for (int n = 0; n < kLiveSlots; ++n) addParam(mpc::boolParam((std::string("slot_") + (char)('a' + n)).c_str(), (std::string("Slot ") + (char)('A' + n)).c_str(), false));
+        for (int n = 0; n < kLiveSlots; ++n) addParam(mpc::intParam((std::string("slot_look_") + (char)('a' + n)).c_str(), (std::string("Slot Look ") + (char)('A' + n)).c_str(), 0, 3, 2, ""));
+        addParam(mpc::intParam("bpm_look", "BPM Look", 0, kNumStyles * 3 - 1, 0, ""));
+        addParam(mpc::intParam("bpm_fits", "BPM Fits", 0, 999, 0, ""));
+        addParam(mpc::intParam("bpm_off", "BPM Off", 0, 999, 0, ""));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -448,6 +493,7 @@ public:
             for (int t = 0; t < kTracks; ++t)
             {
                 v[(size_t)(kTrackSend + t)] = 1.0f;
+                v[(size_t)(kOnLook + t)] = 3.0f;
                 v[(size_t)(kChannel + t)] = (float)(t + 1);
                 v[(size_t)(kDensity + t)] = kDefDensity[t];
                 v[(size_t)(kComplexity + t)] = 35.0f;
@@ -467,6 +513,7 @@ public:
             v[kSecLook + kVerse] = 1.0f;
             v[kWaitLook] = 1.0f;
             v[kBarText] = 3.0f;
+            for (int n = 0; n < kLiveSlots; ++n) v[(size_t)(kSlotLook + n)] = 2.0f;
             return v;
         };
         addProgram("Init", program());
@@ -566,7 +613,7 @@ public:
         // A setting moved and it was not us (our own changes are absorbed where they are made): the state is no longer
         // the Fav it was, and there is nothing to redo any more.
         followStyle();
-        if (snapMoved()) { redo_ = false; saved_ = false; }
+        if (snapMoved()) { redo_ = false; saved_ = false; liveSlot_ = -1; }
         handleRequests();
         if (getBool(kKeyIn))
             for (int i = 0; i < ctx.numMidiEvents; ++i)
@@ -583,11 +630,12 @@ public:
         if (pendingRecall_ >= 0 && atOnce) recall();
         else if (pendingMask_ && !running) commit();
         staleMask_ = refreshPatterns(atOnce || !current_[0].valid);
+        if (atOnce || !onKnown_) takeOn();
 
         // Note-offs that fall inside this block, and tracks that were switched off.
         for (int tr = 0; tr < kTracks; ++tr)
         {
-            const bool off = !getBool(kSend) || (!getBool(kTrackSend + tr) && !(tr == kDrums && auditioned_));
+            const bool off = !getBool(kSend) || (!onLive_[tr] && !(tr == kDrums && auditioned_));
             for (Held& h : held_[tr])
             {
                 if (h.note < 0) continue;
@@ -716,6 +764,12 @@ public:
             if (out.empty()) out = " ";
             return true;
         }
+        if (index == kBpmFits || index == kBpmOff)
+        {
+            const int bpm = (int)std::lround(plainValue);
+            out = bpm > 0 ? std::to_string(bpm) : std::string(" ");
+            return true;
+        }
         if (index == kBarText)
         {
             const int code = mpc::clamp((int)std::lround(plainValue), 0, 63);
@@ -744,14 +798,17 @@ public:
 
     // "TSR7": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
     // then the Favs: how many values a snapshot has, how many Favs, and per Fav its idea, its values and its name.
+    // After the Favs, the slots of MAIN: 'S', how many there are, which of them hold a state (one bit each), and those
+    // states as a Fav's. A project saved before the slots existed ends with the Favs; an earlier version skips them.
     // "TSR6" is the same with the length as it was then (1, 2, 4, 8 bars): it is read and brought over.
     // Anything else, earlier formats included, is ignored.
     void saveExtraState(std::vector<uint8_t>& out) override
     {
         // Too big for the stack of a host thread we know nothing about.
         std::unique_ptr<Favs> h(new Favs);
+        std::unique_ptr<LiveSlots> live(new LiveSlots);
         IdeaState s;
-        { std::lock_guard<std::mutex> lock(shadowMutex_); s = shadow_; *h = shadowFavs_; }
+        { std::lock_guard<std::mutex> lock(shadowMutex_); s = shadow_; *h = shadowFavs_; *live = shadowSlots_; }
         out.assign({'T', 'S', 'R', '7'});
         auto put = [&out](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back((uint8_t)(v >> (8 * i))); };
         auto putIdea = [&](const IdeaState& st)
@@ -774,6 +831,8 @@ public:
         putIdea(s);
         out.push_back((uint8_t)kSnapValues); out.push_back((uint8_t)h->favCount);
         for (int i = 0; i < h->favCount; ++i) putSnap(h->fav[i]);
+        out.push_back((uint8_t)'S'); out.push_back((uint8_t)kLiveSlots); out.push_back(live->filled);
+        for (int n = 0; n < kLiveSlots; ++n) if (live->filled & (1u << n)) putSnap(live->slot[n]);
     }
     void loadExtraState(const uint8_t* data, size_t size) override
     {
@@ -800,6 +859,7 @@ public:
         IdeaState s;
         const uint8_t* p = getIdea(data + 4, s);
         std::unique_ptr<Favs> h(new Favs);
+        std::unique_ptr<LiveSlots> live(new LiveSlots);
         if (size >= 4 + ideaSize + 2 && p[0] == kSnapValues && p[1] <= kFavSlots
             && size >= 4 + ideaSize + 2 + (size_t)p[1] * snapSize)
         {
@@ -818,10 +878,26 @@ public:
             if (older)
                 for (int v = 0; v < kSnapShared; ++v)
                     if (snapParam(v) == kLength) for (int i = 0; i < h->favCount; ++i) h->fav[i].values[v] = fromOld(h->fav[i].values[v]);
+            const size_t left = (size_t)(data + size - p);
+            if (left >= 3 && p[0] == 'S' && p[1] <= 8)   // a project may hold more slots than there are now: the first ones are kept
+            {
+                const int held = p[1];
+                const uint8_t filled = (uint8_t)(p[2] & ((1u << held) - 1u));
+                size_t count = 0;
+                for (int n = 0; n < held; ++n) count += (filled >> n) & 1u;
+                if (left >= 3 + count * snapSize)
+                {
+                    p += 3;
+                    live->filled = (uint8_t)(filled & ((1u << kLiveSlots) - 1u));
+                    Snapshot spare;
+                    for (int n = 0; n < held; ++n) if (filled & (1u << n)) getSnap(n < kLiveSlots ? live->slot[n] : spare);
+                }
+            }
         }
         std::lock_guard<std::mutex> lock(shadowMutex_);
         shadow_ = s;
         shadowFavs_ = *h;
+        shadowSlots_ = *live;
         loaded_.store(true, std::memory_order_relaxed);
     }
 
@@ -866,6 +942,8 @@ private:
         {
             state_ = shadow_;
             favs_ = shadowFavs_;
+            slots_ = shadowSlots_;
+            liveSlot_ = -1;
             ++version_;
             pendingMask_ = pendingNew_ = 0;
             pendingHarmony_ = false;
@@ -875,7 +953,7 @@ private:
             publishDisplays();
             publishFavs();
         }
-        else { shadow_ = state_; shadowFavs_ = favs_; }
+        else { shadow_ = state_; shadowFavs_ = favs_; shadowSlots_ = slots_; }
         shadowGen_.fetch_add(1, std::memory_order_relaxed);   // the names on screen are read from the shadow
         shadowDirty_ = false;
     }
@@ -972,6 +1050,7 @@ private:
             for (int t = 0; t < kTracks; ++t) if (req & (kReqRand << t)) randomise(t);
             notifySnap_.store(true, std::memory_order_relaxed);
             saved_ = false;
+            liveSlot_ = -1;
             absorb();
         }
         if ((req & kReqFav) && favs_.favCount < kFavSlots)   // full: the star is greyed and keeps nothing
@@ -1002,6 +1081,21 @@ private:
         for (int s = 0; s < kFavSlots; ++s)
             if ((req & (kReqRecall << s)) && s < favs_.favCount && !edit) pendingRecall_ = s;
         if ((req & kReqUndo) && haveUndo_) pendingRecall_ = kUndoSlot;
+        // The slots of MAIN. Store fills one with the state as it is, over what it held; a filled one is recalled like
+        // a Fav, and pressed again while it waits it is let go.
+        for (int n = 0; n < kLiveSlots; ++n)
+        {
+            if (req & (kReqSlotStore << n))
+            {
+                slots_.slot[n] = snapshotNow();
+                slots_.filled |= (uint8_t)(1u << n);
+                liveSlot_ = n;
+                if (pendingRecall_ == kLiveBase + n) pendingRecall_ = -1;
+                shadowDirty_ = true;
+            }
+            else if ((req & (kReqSlotRecall << n)) && (slots_.filled & (1u << n)))
+                pendingRecall_ = pendingRecall_ == kLiveBase + n ? -1 : kLiveBase + n;
+        }
         recallShown_.store(pendingRecall_, std::memory_order_relaxed);
 
         // Kit.
@@ -1038,22 +1132,34 @@ private:
 
     void land() { if (pendingRecall_ >= 0) recall(); else if (pendingMask_) commit(); }
 
+    // The On switches as they are now become what plays. Stopped or with the wait key on Now that is every block;
+    // with On bar on the bar line, with On phrase every four bars of the pattern (a shorter pattern: at its start).
+    void takeOn()
+    {
+        uint32_t mask = 0;
+        for (int tr = 0; tr < kTracks; ++tr) { onLive_[tr] = getBool(kTrackSend + tr); if (onLive_[tr]) mask |= 1u << tr; }
+        onKnown_ = true;
+        onShown_.store(mask, std::memory_order_relaxed);
+    }
+
     // Brings a Fav (or the undo copy) back. What it replaces becomes the undo copy.
     void recall()
     {
         const int s = pendingRecall_;
         pendingRecall_ = -1;
         recallShown_.store(-1, std::memory_order_relaxed);
-        if (s == kUndoSlot ? !haveUndo_ : s >= favs_.favCount) return;
+        const int live = s >= kLiveBase ? s - kLiveBase : -1;
+        if (live >= 0 ? !(live < kLiveSlots && (slots_.filled & (1u << live))) : (s == kUndoSlot ? !haveUndo_ : s >= favs_.favCount)) return;
         const Snapshot before = snapshotNow();
-        const Snapshot target = s == kUndoSlot ? undo_ : favs_.fav[s];   // a copy: the undo copy is replaced below
+        const Snapshot target = live >= 0 ? slots_.slot[live] : (s == kUndoSlot ? undo_ : favs_.fav[s]);   // a copy: the undo copy is replaced below
         state_ = target.idea;
         for (int i = 0; i < kSnapValues; ++i) set(snapParam(i), target.values[i]);
         notifySnap_.store(true, std::memory_order_relaxed);
         // What was playing becomes the undo copy: Undo after a recall goes back to it, and Undo after Undo comes forward.
         undo_ = before; haveUndo_ = true;
         redo_ = s == kUndoSlot && !redo_;
-        saved_ = s != kUndoSlot;
+        saved_ = s < kUndoSlot;
+        liveSlot_ = live;
         lastStyle_ = mpc::clamp(getInt(kStyle), 0, kNumStyles - 1);   // the recalled knob values stand
         absorb();
         pendingMask_ = pendingNew_ = 0;      // a re-roll that was waiting too is dropped
@@ -1069,6 +1175,7 @@ private:
     {
         markUndo();
         saved_ = false;
+        liveSlot_ = -1;
         for (int t = 0; t < kTracks; ++t)
         {
             if (!(pendingMask_ & (1u << t))) continue;
@@ -1099,6 +1206,7 @@ private:
     void publishClock(const mpc::Transport& t)
     {
         const bool playing = t.valid && t.playing && t.ppqValid;
+        bpmShown_.store(t.valid && t.tempoValid ? (int)std::lround(mpc::clamp(t.bpm, 20.0, 999.0)) : 0, std::memory_order_relaxed);
         int step = !playing ? -1 : (int)wrap((int64_t)std::floor(t.ppqPos * 4.0 + 1e-6), kStepsPerBar);
         // During a count-in the host position means nothing: count the bar from when it began, in its own colour.
         if (playing && countIn_)
@@ -1110,6 +1218,7 @@ private:
         waitShown_.store((pendingRecall_ >= 0 ? kAllTracks : pendingMask_) | staleMask_, std::memory_order_relaxed);
         undoShown_.store(!haveUndo_ ? 0 : (redo_ ? 2 : 1), std::memory_order_relaxed);
         starShown_.store(favs_.favCount >= kFavSlots ? 2 : (saved_ ? 1 : 0), std::memory_order_relaxed);
+        slotShown_.store((uint32_t)slots_.filled | ((uint32_t)(liveSlot_ + 1) << 8) | ((uint32_t)(pendingRecall_ >= kLiveBase ? pendingRecall_ - kLiveBase + 1 : 0) << 12), std::memory_order_relaxed);
     }
 
     // Reads the knobs and regenerates the patterns whose inputs changed.
@@ -1207,12 +1316,15 @@ private:
         // The bar line, or with On phrase the start of the pattern: what was waiting lands.
         const int64_t every = waitMode() == 2 ? (int64_t)patterns_[kDrums].length : (int64_t)kStepsPerBar;
         if (wrap(k, every) == 0) { land(); staleMask_ = refreshPatterns(); }
+        // The On switches: the bar line, or with On phrase every four bars of the pattern (all of it when shorter).
+        const int64_t onEvery = waitMode() == 2 ? std::min<int64_t>(patterns_[kDrums].length, 4 * kStepsPerBar) : (int64_t)kStepsPerBar;
+        if (wrap(wrap(k, (int64_t)patterns_[kDrums].length), onEvery) == 0) takeOn();
 
         const float level = mpc::clamp(get(kLevel), 25.0f, 125.0f) * 0.01f;
         for (int tr = 0; tr < kTracks; ++tr)
         {
             const int channel = mpc::clamp(getInt(kChannel + tr), 0, 15);
-            if (!getBool(kTrackSend + tr) || !getBool(kSend)) continue;
+            if (!onLive_[tr] || !getBool(kSend)) continue;
             const Pattern& p = patterns_[tr];
             const Step& st = p.steps[wrap(k, p.length)];
             if (!st.count) continue;
@@ -1390,6 +1502,34 @@ private:
                 const bool waits = (waiting & (1u << t)) != 0;
                 show(kStrip + t, step < 0 ? 0.0f : (float)(1 + step + (waits && step < 2 * kStepsPerBar ? kStepsPerBar : 0)), 0.5f);
             }
+            // The slots of MAIN. Store, then a slot: that slot takes the state. A slot alone: it is recalled.
+            {
+                blink_ = (blink_ + 1) % kBlinkTicks;
+                uint64_t ask = 0;
+                if (skip) storeArmed_ = false;
+                if (pressed(kSlotStore)) storeArmed_ = !storeArmed_;
+                for (int n = 0; n < kLiveSlots; ++n)
+                    if (pressed(kSlotKey + n)) { ask |= (storeArmed_ ? kReqSlotStore : kReqSlotRecall) << n; storeArmed_ = false; }
+                if (ask) requests_.fetch_or(ask, std::memory_order_relaxed);
+                const uint32_t shown = slotShown_.load(std::memory_order_relaxed);
+                const int plays = (int)((shown >> 8) & 15u) - 1, waits = (int)((shown >> 12) & 15u) - 1;
+                show(kSlotStoreLook, storeArmed_ && blinkLit() ? 1.0f : 0.0f, 0.5f);
+                for (int n = 0; n < kLiveSlots; ++n)
+                {
+                    const int look = !(shown & (1u << n)) ? 2 : (n == waits ? (blinkLit() ? 3 : 0) : (n == plays ? 1 : 0));
+                    show(kSlotLook + n, (float)look, 0.5f);
+                }
+            }
+            // The On keys: lit while the track is on, blinking while the switch waits for its line.
+            {
+                const uint32_t on = onShown_.load(std::memory_order_relaxed);
+                for (int t = 0; t < kTracks; ++t)
+                {
+                    const bool want = getBool(kTrackSend + t), live = (on & (1u << t)) != 0;
+                    const bool lit = want == live ? want : blinkLit();
+                    show(kOnLook + t, (float)((lit ? 1 : 0) + (live ? 2 : 0)), 0.5f);
+                }
+            }
             // The wait key steps through Now, On bar, On phrase.
             if (pressed(kWaitKey))
             {
@@ -1398,6 +1538,14 @@ private:
                 set(kOnPhrase, next == 2 ? 1.0f : 0.0f); notifyHostParameterChanged(kOnPhrase);
             }
             show(kWaitLook, (float)waitMode(), 0.5f);
+            // The tempo window: the host tempo, and whether it suits the style.
+            {
+                const int bpm = bpmShown_.load(std::memory_order_relaxed), style = mpc::clamp(getInt(kStyle), 0, kNumStyles - 1);
+                const int look = bpm > 0 ? tempoLook(style, (double)bpm) : 0;
+                show(kBpmLook, (float)(style * 3 + look), 0.5f);
+                show(kBpmFits, look == 0 ? (float)bpm : 0.0f, 0.5f);
+                show(kBpmOff, look != 0 ? (float)bpm : 0.0f, 0.5f);
+            }
             // Length only stands on a value that goes into the host's loop. Moved onto one that does not, it goes on
             // the way it was moved, to the next that does; at the top it comes back down. The value it was last
             // moved to is kept: a loop that does not take it lowers Length, and one that takes it again brings it back.
@@ -1432,9 +1580,9 @@ private:
                 }
                 if (t == kDrums) show(kBarText, (float)(bar * 8 + length / kStepsPerBar - 1), 0.5f);
             }
-            // The section keys: the one that plays, and the one that was chosen and waits for the bar line.
+            // The section keys: the one that plays, and the one that was chosen, blinking until it lands.
             const int playing = sectionShown_.load(std::memory_order_relaxed), chosen = mpc::clamp(getInt(kSection), 0, kNumSections - 1);
-            for (int n = 0; n < kNumSections; ++n) show(kSecLook + n, n == playing ? 1.0f : (n == chosen ? 2.0f : 0.0f), 0.5f);
+            for (int n = 0; n < kNumSections; ++n) show(kSecLook + n, n == playing ? 1.0f : (n == chosen && blinkLit() ? 2.0f : 0.0f), 0.5f);
             // The chord strip: the bars of the pattern, and the one the song is in.
             const int bars = mpc::clamp(barsShown_.load(std::memory_order_relaxed), 1, kMaxBars);
             const int barNow = step >= 0 && step < kStepsPerBar ? (int)wrap((int64_t)posStep_.load(std::memory_order_relaxed), (int64_t)bars * kStepsPerBar) / kStepsPerBar : -1;
@@ -1465,6 +1613,12 @@ private:
     int clockHeld_ = -1, clockIdle_ = 0;   // worker thread only
     std::atomic<int> clockStep_{-1};    // step in the bar that last played; -1 when stopped
     std::atomic<uint32_t> waitShown_{0};
+    bool     onLive_[kTracks] = {true, true, true, true};   // audio: the tracks that play, the On switches as last taken (takeOn)
+    bool     onKnown_ = false;                              // audio: they have been taken once
+    std::atomic<uint32_t> onShown_{kAllTracks};             // audio -> worker: onLive_ as bits
+    static constexpr int kBlinkTicks = 32;                  // a blink lasts 800 ms, half of it lit
+    bool     blinkLit() const { return blink_ < kBlinkTicks / 2; }
+    int      blink_ = 0;                                    // worker: the phase of a key that waits (an On key, Store, a slot), kBlinkTicks to a blink
 
     struct Stepper { int target, up, down, lo, hi; };
     Stepper  steppers_[kNumSteppers];
@@ -1474,6 +1628,12 @@ private:
     IdeaState shadow_;                   // guarded by shadowMutex_
     Favs      favs_;                     // audio thread
     Favs      shadowFavs_;               // guarded by shadowMutex_
+    LiveSlots slots_;                    // audio thread: the slots A to F of MAIN
+    LiveSlots shadowSlots_;              // guarded by shadowMutex_
+    int       liveSlot_ = -1;            // audio thread: the slot the current state is, -1 once it has been changed
+    std::atomic<int> bpmShown_{0};       // audio -> worker: the host tempo, rounded; 0 when the host gives none
+    std::atomic<uint32_t> slotShown_{0}; // audio -> worker: bits 0..5 filled, 8..11 the slot that plays + 1, 12..15 the one that waits + 1
+    bool      storeArmed_ = false;       // worker: Store was pressed, the next slot key takes the state
     int       pendingRecall_ = -1;       // audio thread: the Fav (or kUndoSlot) that lands on the next bar line
     Snapshot  undo_;                     // audio thread: the state to go back to
     bool      haveUndo_ = false, redo_ = false;   // redo_: the last thing that landed was an Undo

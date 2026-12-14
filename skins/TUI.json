@@ -2921,7 +2921,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_263x263.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -2930,7 +2930,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 12"
+          "value": "Parameter 456"
          }
         ]
        },
@@ -2941,6 +2941,39 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "46 46 263 263"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "on 1 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_1.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 456"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "54 250 112 48"
        }
       },
       {
@@ -5165,7 +5198,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_263x263.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -5174,7 +5207,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 13"
+          "value": "Parameter 457"
          }
         ]
        },
@@ -5185,6 +5218,39 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "319 46 263 263"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "on 2 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_2.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 457"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "462 250 112 48"
        }
       },
       {
@@ -7409,7 +7475,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_263x263.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -7418,7 +7484,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 14"
+          "value": "Parameter 458"
          }
         ]
        },
@@ -7429,6 +7495,39 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "46 319 263 263"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "on 3 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_3.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 458"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "54 330 112 48"
        }
       },
       {
@@ -9653,7 +9752,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_263x263.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -9662,7 +9761,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 15"
+          "value": "Parameter 459"
          }
         ]
        },
@@ -9673,6 +9772,39 @@
         "whenVisible": "Always",
         "boundsType": "Absolute",
         "bounds": "319 319 263 263"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "on 4 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_4.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 459"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "462 330 112 48"
        }
       },
       {
@@ -9764,7 +9896,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "666 54 132 50"
+        "bounds": "666 196 132 48"
        }
       },
       {
@@ -9797,7 +9929,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "805 54 132 50"
+        "bounds": "805 196 132 48"
        }
       },
       {
@@ -9830,7 +9962,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "944 54 132 50"
+        "bounds": "944 196 132 48"
        }
       },
       {
@@ -9863,7 +9995,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1083 54 132 50"
+        "bounds": "1083 196 132 48"
        }
       },
       {
@@ -9892,7 +10024,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "664 106 278 48"
+        "bounds": "664 48 278 48"
        }
       },
       {
@@ -9921,7 +10053,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "948 106 278 48"
+        "bounds": "948 48 278 48"
        }
       },
       {
@@ -9950,7 +10082,7 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "664 156 278 48"
+        "bounds": "664 96 278 48"
        }
       },
       {
@@ -9979,7 +10111,139 @@
         "showWhenDataModelInvalid": "Hide",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "948 156 278 48"
+        "bounds": "948 96 278 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot store look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_slot_store.png",
+         "numFrames": 2,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 461"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "666 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot A look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_slot_A.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 465"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "805 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot B look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_slot_B.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 466"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "944 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot C look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_slot_C.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 467"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1083 247 132 48"
        }
       },
       {
@@ -10012,7 +10276,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "746 226 468 38"
+        "bounds": "746 153 471 28"
        }
       },
       {
@@ -10029,7 +10293,7 @@
            "version": 1,
            "name": "Titillium Web",
            "style": "SemiBold",
-           "height": 24.0
+           "height": 19.0
           },
           "colour": "ffd6ffe8",
           "justification": "horizontallyCentred verticallyCentred",
@@ -10054,7 +10318,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "758 226 98 38"
+        "bounds": "758 153 99 28"
        }
       },
       {
@@ -10071,7 +10335,7 @@
            "version": 1,
            "name": "Titillium Web",
            "style": "SemiBold",
-           "height": 24.0
+           "height": 19.0
           },
           "colour": "ffd6ffe8",
           "justification": "horizontallyCentred verticallyCentred",
@@ -10096,7 +10360,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "876 226 98 38"
+        "bounds": "877 153 99 28"
        }
       },
       {
@@ -10113,7 +10377,7 @@
            "version": 1,
            "name": "Titillium Web",
            "style": "SemiBold",
-           "height": 24.0
+           "height": 19.0
           },
           "colour": "ffd6ffe8",
           "justification": "horizontallyCentred verticallyCentred",
@@ -10138,7 +10402,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "995 226 98 38"
+        "bounds": "996 153 99 28"
        }
       },
       {
@@ -10155,7 +10419,7 @@
            "version": 1,
            "name": "Titillium Web",
            "style": "SemiBold",
-           "height": 24.0
+           "height": 19.0
           },
           "colour": "ffd6ffe8",
           "justification": "horizontallyCentred verticallyCentred",
@@ -10180,7 +10444,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1114 226 98 38"
+        "bounds": "1116 153 99 28"
        }
       },
       {
@@ -10213,7 +10477,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "674 337 52 52"
+        "bounds": "674 338 52 52"
        }
       },
       {
@@ -10246,20 +10510,20 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "732 337 96 52"
+        "bounds": "730 338 52 52"
        }
       },
       {
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "midi lamp",
+        "name": "midi look",
         "type": "Image",
         "data": {
          "version": 2,
          "imageType": "FilmStrip",
          "colour": "0",
-         "image": "lamp.png",
+         "image": "look_midi.png",
          "numFrames": 3,
          "handleName": "Data"
         }
@@ -10279,7 +10543,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "850 342 64 13"
+        "bounds": "786 338 82 52"
        }
       },
       {
@@ -10296,7 +10560,7 @@
            "version": 1,
            "name": "Titillium Web",
            "style": "SemiBold",
-           "height": 27.0
+           "height": 22.0
           },
           "colour": "ffb9f5d0",
           "justification": "left verticallyCentred",
@@ -10321,7 +10585,124 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "940 340 102 40"
+        "bounds": "893 342 72 42"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "tempo look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "tempo.png",
+         "numFrames": 42,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 468"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "970 340 104 46"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "tempo fits",
+        "type": "Label",
+        "data": {
+         "version": 1,
+         "textStyle": {
+          "version": 1,
+          "font": {
+           "version": 1,
+           "name": "Titillium Web",
+           "style": "SemiBold",
+           "height": 22.0
+          },
+          "colour": "ffb9f5d0",
+          "justification": "left verticallyCentred",
+          "case": "Original"
+         },
+         "type": "Value",
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 469"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "972 342 42 42"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "tempo off",
+        "type": "Label",
+        "data": {
+         "version": 1,
+         "textStyle": {
+          "version": 1,
+          "font": {
+           "version": 1,
+           "name": "Titillium Web",
+           "style": "SemiBold",
+           "height": 22.0
+          },
+          "colour": "ffffb347",
+          "justification": "left verticallyCentred",
+          "case": "Original"
+         },
+         "type": "Value",
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 470"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "984 342 40 42"
        }
       },
       {
@@ -10354,7 +10735,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1062 337 154 52"
+        "bounds": "1080 338 138 52"
        }
       },
       {
@@ -10649,8 +11030,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key0_on.png",
-         "offImage": "key0_off.png",
+         "onImage": "hit_112x48.png",
+         "offImage": "hit_112x48.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -10785,8 +11166,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key1_on.png",
-         "offImage": "key1_off.png",
+         "onImage": "hit_112x48.png",
+         "offImage": "hit_112x48.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -10921,8 +11302,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key2_on.png",
-         "offImage": "key2_off.png",
+         "onImage": "hit_112x48.png",
+         "offImage": "hit_112x48.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -11057,8 +11438,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key3_on.png",
-         "offImage": "key3_off.png",
+         "onImage": "hit_112x48.png",
+         "offImage": "hit_112x48.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -11227,8 +11608,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_132x50.png",
-         "offImage": "hit_132x50.png",
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
          "buttonId": 0,
          "numButtonsInGroup": 4,
          "handleName": "Data",
@@ -11250,7 +11631,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "666 54 132 50"
+        "bounds": "666 196 132 48"
        }
       },
       {
@@ -11261,8 +11642,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_132x50.png",
-         "offImage": "hit_132x50.png",
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
          "buttonId": 1,
          "numButtonsInGroup": 4,
          "handleName": "Data",
@@ -11284,7 +11665,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "805 54 132 50"
+        "bounds": "805 196 132 48"
        }
       },
       {
@@ -11295,8 +11676,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_132x50.png",
-         "offImage": "hit_132x50.png",
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
          "buttonId": 2,
          "numButtonsInGroup": 4,
          "handleName": "Data",
@@ -11318,7 +11699,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "944 54 132 50"
+        "bounds": "944 196 132 48"
        }
       },
       {
@@ -11329,8 +11710,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_132x50.png",
-         "offImage": "hit_132x50.png",
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
          "buttonId": 3,
          "numButtonsInGroup": 4,
          "handleName": "Data",
@@ -11352,7 +11733,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1083 54 132 50"
+        "bounds": "1083 196 132 48"
        }
       },
       {
@@ -11385,7 +11766,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "678 160 64 13"
+        "bounds": "678 100 64 13"
        }
       },
       {
@@ -11419,7 +11800,143 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "668 160 84 40"
+        "bounds": "668 100 84 40"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot store",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 460"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "666 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot A",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 462"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "805 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot B",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 463"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "944 247 132 48"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "slot C",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "hit_132x48.png",
+         "offImage": "hit_132x48.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 464"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1083 247 132 48"
        }
       },
       {
@@ -11453,7 +11970,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "674 337 52 52"
+        "bounds": "674 338 52 52"
        }
       },
       {
@@ -11464,8 +11981,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_96x52.png",
-         "offImage": "hit_96x52.png",
+         "onImage": "hit_52x52.png",
+         "offImage": "hit_52x52.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -11487,19 +12004,19 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "732 337 96 52"
+        "bounds": "730 338 52 52"
        }
       },
       {
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "midi send",
+        "name": "midi",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_206x44.png",
-         "offImage": "hit_206x44.png",
+         "onImage": "hit_82x52.png",
+         "offImage": "hit_82x52.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -11521,7 +12038,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "842 338 206 44"
+        "bounds": "786 338 82 52"
        }
       },
       {
@@ -11532,8 +12049,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "hit_154x52.png",
-         "offImage": "hit_154x52.png",
+         "onImage": "hit_138x52.png",
+         "offImage": "hit_138x52.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -11555,7 +12072,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1062 337 154 52"
+        "bounds": "1080 338 138 52"
        }
       }
      ]
@@ -13545,7 +14062,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_784x150.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -13554,7 +14071,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 12"
+          "value": "Parameter 456"
          }
         ]
        },
@@ -13613,12 +14130,45 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "on page 1 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_page_1.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 456"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1066 517 154 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "Drums Channel up",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -13651,8 +14201,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -13685,8 +14235,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -13719,8 +14269,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14025,8 +14575,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key6_on.png",
-         "offImage": "key6_off.png",
+         "onImage": "key2_on.png",
+         "offImage": "key2_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14059,8 +14609,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key7_on.png",
-         "offImage": "key7_off.png",
+         "onImage": "key3_on.png",
+         "offImage": "key3_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14093,8 +14643,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key8_on.png",
-         "offImage": "key8_off.png",
+         "onImage": "key4_on.png",
+         "offImage": "key4_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14127,8 +14677,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key9_on.png",
-         "offImage": "key9_off.png",
+         "onImage": "key5_on.png",
+         "offImage": "key5_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14161,8 +14711,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key10_on.png",
-         "offImage": "key10_off.png",
+         "onImage": "key6_on.png",
+         "offImage": "key6_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -14191,12 +14741,12 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "on",
+        "name": "on page 1",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key11_on.png",
-         "offImage": "key11_off.png",
+         "onImage": "hit_154x58.png",
+         "offImage": "hit_154x58.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -16869,7 +17419,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_784x150.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -16878,7 +17428,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 13"
+          "value": "Parameter 457"
          }
         ]
        },
@@ -16937,12 +17487,45 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "on page 2 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_page_2.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 457"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1066 517 154 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "Bass Channel up",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -16975,8 +17558,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -17009,8 +17592,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -17043,8 +17626,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -17077,8 +17660,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -17111,8 +17694,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -17145,8 +17728,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key12_on.png",
-         "offImage": "key12_off.png",
+         "onImage": "key7_on.png",
+         "offImage": "key7_off.png",
          "buttonId": 0,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -17179,8 +17762,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key13_on.png",
-         "offImage": "key13_off.png",
+         "onImage": "key8_on.png",
+         "offImage": "key8_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -17209,12 +17792,12 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "on",
+        "name": "on page 2",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key14_on.png",
-         "offImage": "key14_off.png",
+         "onImage": "hit_154x58.png",
+         "offImage": "hit_154x58.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -19887,7 +20470,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_784x150.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -19896,7 +20479,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 14"
+          "value": "Parameter 458"
          }
         ]
        },
@@ -19955,12 +20538,45 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "on page 3 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_page_3.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 458"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1066 517 154 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "Chords Channel up",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -19993,8 +20609,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -20027,8 +20643,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -20061,8 +20677,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -20095,8 +20711,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -20129,8 +20745,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -20163,8 +20779,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key15_on.png",
-         "offImage": "key15_off.png",
+         "onImage": "key9_on.png",
+         "offImage": "key9_off.png",
          "buttonId": 0,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -20197,8 +20813,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key16_on.png",
-         "offImage": "key16_off.png",
+         "onImage": "key10_on.png",
+         "offImage": "key10_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -20227,12 +20843,12 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "on",
+        "name": "on page 3",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key17_on.png",
-         "offImage": "key17_off.png",
+         "onImage": "hit_154x58.png",
+         "offImage": "hit_154x58.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -22905,7 +23521,7 @@
          "imageType": "FilmStrip",
          "colour": "0",
          "image": "veil_784x150.png",
-         "numFrames": 2,
+         "numFrames": 4,
          "handleName": "Data"
         }
        },
@@ -22914,7 +23530,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 15"
+          "value": "Parameter 459"
          }
         ]
        },
@@ -22973,12 +23589,45 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "on page 4 look",
+        "type": "Image",
+        "data": {
+         "version": 2,
+         "imageType": "FilmStrip",
+         "colour": "0",
+         "image": "look_on_page_4.png",
+         "numFrames": 4,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 459"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1066 517 154 58"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "Melody Channel up",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23011,8 +23660,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23045,8 +23694,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23079,8 +23728,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23113,8 +23762,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key4_on.png",
-         "offImage": "key4_off.png",
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23147,8 +23796,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key5_on.png",
-         "offImage": "key5_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -23181,8 +23830,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key18_on.png",
-         "offImage": "key18_off.png",
+         "onImage": "key11_on.png",
+         "offImage": "key11_off.png",
          "buttonId": 0,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -23215,8 +23864,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key19_on.png",
-         "offImage": "key19_off.png",
+         "onImage": "key12_on.png",
+         "offImage": "key12_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 2,
          "handleName": "Data",
@@ -23245,12 +23894,12 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "on",
+        "name": "on page 4",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key20_on.png",
-         "offImage": "key20_off.png",
+         "onImage": "hit_154x58.png",
+         "offImage": "hit_154x58.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -25441,8 +26090,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key21_on.png",
-         "offImage": "key21_off.png",
+         "onImage": "key13_on.png",
+         "offImage": "key13_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -25464,7 +26113,7 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "590 37 100 44"
+        "bounds": "1106 37 100 44"
        }
       },
       {

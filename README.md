@@ -32,7 +32,8 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 | Tile | display, push | One per track: the bar that plays as lit dots, 16 steps across, the drum sounds or the pitches up the side, with a bright line on the step that plays. Outlined in the track's colour while a new idea waits. A touch re-rolls the track |
 | Corner K | push | In each tile's outer corner: re-roll that track. Lit in the track's colour until the new idea lands. It never changes the chords |
 | Track name | switch | DRUMS, BASS, CHORDS, MELODY: that track On or off. Off = the track sends nothing, and its tile goes dark |
-| Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a paler one has been chosen and waits. Saved with the project, not in a Fav |
+| Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a blinking one has been chosen and waits. Saved with the project, not in a Fav |
+| Store, A to C | four keys | Three slots to play with. STORE (it blinks), then a slot: the slot takes the current state, what a Fav holds, over anything it held. A slot alone brings its state back, as the wait key says, blinking until it lands. The lit slot is the one that plays, a greyed one is empty. The section is not stored. Saved with the project |
 | Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
 | Length | 1, 2, 4, 6, 8 bars | Pattern length. In a sequence that loops, only the lengths that go into it a whole number of times: a 6-bar sequence offers 1, 2 and 6, an 8-bar one 1, 2, 4 and 8. The pattern then never starts again before the loop ends |
 | Key | C..B | Root note. Touch the KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lamp on the cap flashes |
@@ -40,7 +41,8 @@ Tested on an MPC XL; it should work on Gen 1 and Gen 2 MPCs, where it has not be
 | Chords | display | The chord of each bar by name, the bar that plays outlined. Past four bars it shows the half that plays |
 | Star | push | Keep the current state as a Fav. Lit while the current state is a Fav, plain once anything changes, grey (and inactive) when all ten slots are full |
 | UNDO | push | Back to the state before the last re-roll or Fav recall (one level). It then reads REDO and comes forward again; a setting changed by hand turns it back to UNDO. It restores what a Fav holds |
-| MIDI readout | display, switch | The song position as bar:beat:step. Touch it to stop sending, at once: it reads OFF, the notes that sound are ended and the play lines stay dark; the re-rolls still work. Touch it again to send (saved with the project, not in a Fav). When the MPC is not in 4/4 it shows the MPC's time signature with a "!". ERR: the MIDI port did not open, or a note could not be sent |
+| BPM | display | The tempo of the MPC and the range the style is at home in. Green when the tempo suits the style, as it is or in half or double time; amber otherwise, with an arrow up to go faster or down to go slower. A hint only |
+| MIDI, position | key, display | The window shows the song position as bar:beat:step. Touch the MIDI key to stop sending, at once: its lamp goes out, the window reads OFF, the notes that sound are ended and the play lines stay dark; the re-rolls still work. Touch it again to send (saved with the project, not in a Fav). When the MPC is not in 4/4 it shows the MPC's time signature with a "!". ERR and a red lamp: the MIDI port did not open, or a note could not be sent |
 | NOW / ON BAR / ON PHRASE | one key, two lamps | When a change is taken: straight away, on the next bar line (the default), or at the start of the pattern. Each touch moves on. The re-rolls always wait at least for the bar line |
 | Variations | QUARTER, HALF, NEW, NEW+CHORDS | How different a re-roll is: two variations, two kinds of new idea |
 | Harmony | 0..100 % | How much the shared chords move: one chord held at 0, more of the progression and passing chords as it rises. Bass, Chords and Melody follow it |
@@ -83,10 +85,10 @@ while the MPC records.
 | Phrase | all | display | The bar that plays: 16 steps from left to right, the eight sounds stacked with the kick lowest on Drums, pitch from low to high on the others |
 | K | all | push | Re-roll this track. Lit, in the track's colour, until the new idea lands |
 | Bar | all | display | The bar that plays and how many there are, as 2/4 |
-| On | all | switch | This track On or off, as its name on MAIN |
+| On | all | switch | This track On or off, as its name on MAIN. While playing it is taken at once with Now, on the next bar line with On bar, and with On phrase every four bars of the pattern (every two in a two-bar pattern); the key blinks until then |
 
 For bar-long pads: Chords with Gate 100 % and low Density, or Mode Drone.
-To play back what you recorded from Kwatuor without doubled notes, touch the MIDI readout on MAIN (or switch tracks off).
+To play back what you recorded from Kwatuor without doubled notes, touch the MIDI key on MAIN (or switch tracks off).
 
 **FAV**: ten kept states. The star on MAIN keeps the current one: the four ideas, the harmony, Style, Key, Scale,
 Length, Harmony, Swing, Velocity, every track's Shape and Setup values and the Kit (not Channel, On or the section). It gets a
@@ -149,7 +151,7 @@ Tests, all on the Mac against the native build:
 
 ## Limits
 
-- 4/4 only. In another time signature Kwatuor keeps its 16-step bar and the MIDI readout shows a warning.
+- 4/4 only. In another time signature Kwatuor keeps its 16-step bar and the position window shows a warning.
 - Timing: notes leave once per audio block (about 3.7 ms of jitter on an MPC XL).
 - Count-in: nothing is sent, and a note at the very start can occasionally be missed.
 - The note displays show one bar at a time in 1/16 steps; a held note is one unbroken run of dots.

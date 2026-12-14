@@ -361,7 +361,11 @@ int main(int, char** argv)
         playBlocks(20);
         e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
         playBlocks(20);
-        check(shows("Look Chorus", 2) == 2 && shows("Look Verse", 2) == 1, "playing with On bar, the chosen section waits and the one that plays stays lit");
+        {
+            bool lit = false, dark = false, stays = true;
+            for (int i = 0; i < 30; ++i) { const int look = shows("Look Chorus", 2); lit = lit || look == 2; dark = dark || look == 0; stays = stays && look != 1 && shows("Look Verse", 2) == 1; usleep(40000); }
+            check(lit && dark && stays, "playing with On bar, the chosen section blinks and the one that plays stays lit");
+        }
         playBlocks(700);                                               // a bar and a little
         check(shows("Look Chorus", 2) == 1 && shows("Look Verse", 2) == 0, "it is taken on the bar line");
         stop();
@@ -460,13 +464,138 @@ int main(int, char** argv)
         ppq = 16.25; playBlocks(20);
         e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
         playBlocks(700);                                               // into bar 2
-        check(shows("Look Chorus", 2) == 2 && shows("Look Verse", 2) == 1, "with On phrase a section does not land on the next bar line");
+        check(shows("Look Chorus", 2) != 1 && shows("Look Verse", 2) == 1, "with On phrase a section does not land on the next bar line");
         playBlocks(2200);                                              // past bar 4
         check(shows("Look Chorus", 2) == 1, "it lands at the start of the pattern");
         check(text("Bar Now").find("/4") != std::string::npos, "the bar readout counts the pattern's four bars");
         stop();
         press("Wait Key"); press("Wait Key"); run(200);                // back to On bar
         check(shows("Wait Look", 2) == 1, "the wait key is back on On bar");
+        // A track's On switch is taken at once when stopped or with Now, with On bar on the bar line, with On phrase
+        // every four bars (two in a two-bar pattern),
+        // and its key blinks until then. On Look: +1 the key is lit, +2 the track plays.
+        check(shows("Bass On Look", 3) == 3, "a track that is on shows a lit key");
+        setp("Bass On", 0.0f); run(200);
+        check(shows("Bass On Look", 3) == 0, "stopped, a track is switched off at once");
+        setp("Bass On", 1.0f); run(200);
+        check(shows("Bass On Look", 3) == 3, "and on again at once");
+        ppq = 16.25; playBlocks(20);
+        e->setParameter(e, ix.at("Bass On"), 0.0f);
+        playBlocks(300);                                               // still in the bar
+        {
+            bool lit = false, dark = false, plays = true;
+            for (int i = 0; i < 30; ++i) { const int look = shows("Bass On Look", 3); lit = lit || look == 3; dark = dark || look == 2; plays = plays && look >= 2; usleep(40000); }
+            check(plays, "playing with On bar, a track switched off goes on playing to the bar line");
+            check(lit && dark, "and its key blinks meanwhile");
+        }
+        playBlocks(700);                                               // past the bar line
+        check(shows("Bass On Look", 3) == 0, "it is off from the bar line on");
+        press("Wait Key"); run(200);                                   // On phrase: four bars
+        ppq = 16.25; playBlocks(20);
+        e->setParameter(e, ix.at("Bass On"), 1.0f);
+        playBlocks(300);
+        check(shows("Bass On Look", 3) < 2, "with On phrase a track switched on waits too");
+        playBlocks(700);                                               // into bar 2
+        check(shows("Bass On Look", 3) < 2, "and not for the next bar line");
+        playBlocks(2200);                                              // past bar 4
+        check(shows("Bass On Look", 3) == 3, "it comes in after four bars");
+        e->setParameter(e, ix.at("Bass On"), 0.0f);
+        playBlocks(800);
+        check(shows("Bass On Look", 3) >= 2, "switched off, it plays on past the bar line");
+        playBlocks(1800);                                              // past bar 8
+        check(shows("Bass On Look", 3) == 0, "and stops after four bars");
+        stop();
+        setp("Length", 0.25f); run(250);                               // two bars
+        ppq = 16.25; playBlocks(20);
+        e->setParameter(e, ix.at("Bass On"), 1.0f);
+        playBlocks(700);                                               // into bar 2
+        check(shows("Bass On Look", 3) < 2, "with On phrase and two bars a track waits past the bar line");
+        playBlocks(700);                                               // into bar 3
+        check(shows("Bass On Look", 3) == 3, "and comes in after two bars");
+        stop();
+        setp("Length", 0.5f); run(250);
+        ppq = 16.25; playBlocks(20);
+        press("Wait Key"); run(200);                                   // Now
+        e->setParameter(e, ix.at("Bass On"), 0.0f);
+        playBlocks(5);
+        check(shows("Bass On Look", 3) == 0, "with Now a track goes off at once while playing");
+        e->setParameter(e, ix.at("Bass On"), 1.0f);
+        playBlocks(5);
+        check(shows("Bass On Look", 3) == 3, "with Now a track comes on at once while playing");
+        stop();
+        press("Wait Key"); run(200);                                   // back to On bar
+        check(shows("Wait Look", 2) == 1, "and the wait key is on On bar again");
+        // ---- The tempo window: the host tempo, and whether it suits the style (BPM Look: style * 3 + 0 fits, 1 slow, 2 fast) ----
+        {
+            const float styleWas = norm("Style");
+            setp("Style", 2.0f / 13.0f); ti.tempo = 90; run(250);         // Hip-hop, 80 to 100
+            check(shows("BPM Look", 41) == 6 && text("BPM Fits") == "90" && text("BPM Off") == " ", "a tempo inside the style's range reads as fitting");
+            ti.tempo = 110; run(250);
+            check(shows("BPM Look", 41) == 8 && text("BPM Off") == "110" && text("BPM Fits") == " ", "above the range it reads as too fast");
+            ti.tempo = 72; run(250);
+            check(shows("BPM Look", 41) == 7 && text("BPM Off") == "72", "below the range it reads as too slow");
+            setp("Style", 3.0f / 13.0f); ti.tempo = 87; run(250);         // Drum+Bass, 165 to 178
+            check(shows("BPM Look", 41) == 9 && text("BPM Fits") == "87", "half time counts as fitting");
+            setp("Style", 6.0f / 13.0f); ti.tempo = 150; run(250);        // Reggae/Dub, 65 to 90
+            check(shows("BPM Look", 41) == 18 && text("BPM Fits") == "150", "and so does double time");
+            ti.tempo = 120; setp("Style", styleWas); run(250);
+        }
+        // ---- The slots A to F: Store then a slot keeps the state there, a slot alone brings its state back ----
+        {
+            const auto looks = [&shows] { std::string l; for (char c = 'A'; c <= 'C'; ++c) l += (char)('0' + shows((std::string("Slot Look ") + c).c_str(), 3)); return l; };
+            check(looks() == "222", "the three slots start empty");
+            const auto s1 = state();
+            press("Slot C"); run(200);
+            check(state() == s1 && looks() == "222", "an empty slot recalls nothing");
+            press("Slot Store");
+            {
+                bool lit = false, dark = false;
+                for (int i = 0; i < 30; ++i) { const int look = shows("Slot Store Look", 1); lit = lit || look == 1; dark = dark || look == 0; usleep(40000); }
+                check(lit && dark && norm("Slot Store") < 0.5f, "Store blinks while it waits for a slot");
+            }
+            press("Slot B"); run(200);
+            check(looks() == "212" && shows("Slot Store Look", 1) == 0, "the slot pressed after Store takes the state, and is the one that plays");
+            press("Generate"); run(200);
+            const auto s2 = state();
+            check(s2 != s1 && looks() == "202", "after a re-roll the slot still holds its state but no longer plays");
+            press("Slot Store"); press("Slot A"); run(200);
+            check(looks() == "102", "a second state goes into another slot");
+            press("Slot B"); run(300);
+            check(state() == s1 && looks() == "012", "a slot pressed alone brings its state back");
+            press("Undo"); run(300);
+            check(state() == s2, "Undo goes back to what played before the slot");
+            press("Slot Store"); press("Slot Store"); press("Slot C"); run(200);
+            check(looks()[2] == '2', "Store pressed twice lets go: the next slot key stores nothing");
+            press("Slot Store"); press("Slot B"); run(200);       // over what B held
+            press("Slot A"); run(300);
+            press("Generate"); run(200);
+            press("Slot B"); run(300);
+            check(state() == s2 && looks() == "012", "Store over a filled slot replaces what it held");
+            // Saved with the project.
+            void* chunk = nullptr;
+            const VstIntPtr size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
+            const std::vector<char> saved((const char*)chunk, (const char*)chunk + size);
+            press("Slot Store"); press("Slot C"); run(200);
+            check(looks()[2] != '2', "a slot filled after the save");
+            e->dispatcher(e, effSetChunk, 0, (VstIntPtr)saved.size(), (void*)saved.data(), 0); run(400);
+            check(looks() == "002", "the slots come back with the project, none of them playing");
+            press("Generate"); run(200);
+            press("Slot B"); run(300);
+            check(state() == s2, "and a loaded slot still recalls its state");
+            // Playing with On bar: a slot waits for the bar line and blinks until then.
+            ppq = 16.25; playBlocks(20);
+            e->setParameter(e, ix.at("Slot A"), 1.0f);
+            usleep(80000);                                             // the worker sees the key
+            playBlocks(300);
+            {
+                bool lit = false, dark = false;
+                for (int i = 0; i < 30; ++i) { const int look = shows("Slot Look A", 3); lit = lit || look == 3; dark = dark || look == 0; usleep(40000); }
+                check(lit && dark && looks()[1] == '1', "playing with On bar, a slot waits and blinks, and the one that plays stays lit");
+            }
+            playBlocks(700);
+            check(looks() == "102", "it is taken on the bar line");
+            stop();
+        }
         setp("Section", 2.0f / 3.0f); run(300);
         check(grid("Drums") > 0 && grid("Bass") > 0 && grid("Chords") > 0 && grid("Melody") > 0, "the note displays show notes on all four tracks");
         setp("Section", 1.0f); run(300);                               // Break: no bass, no kick
