@@ -120,6 +120,11 @@ change of this map an old project may show a mix until Kwatuor is added afresh.
   survives it.
 - A section is a reading of the pattern, not another pattern: the same seeds are generated with other settings
   (less or more Density, one voice fewer or more) and then filtered (sounds left out, a note doubled, a crash added).
+- The counter-melody is made from the finished tune: it takes the 1/8 notes the tune leaves free and plays notes
+  of the chord of the moment below it, so it never needs dice or controls of its own beyond its switch and channel.
+- At 16 bars the pattern is four phrases of four bars: the first eight bars are the 8-bar pattern, bars 9 to 12
+  use other dice, other chords and a higher line, bars 13 to 16 return to the start, varied. Up to 8 bars, the
+  length changes nothing in the bars that were already there.
 - The kick skeleton belongs to that plan: a Drums re-roll changes snare, hats, percussion, fills and extra
   kicks; the big K at NEW+CHORDS changes the main kick line too.
 - MIDI leaves through an ALSA sequencer port, because the MPC discards a plugin's own MIDI output (`src/alsa_out.h`).
