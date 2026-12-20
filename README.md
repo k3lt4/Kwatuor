@@ -3,7 +3,7 @@
 A four-track generative MIDI sequencer for the MPC. It makes no sound: each track sends notes
 on its own MIDI channel through the plugin's MIDI port, and other MPC tracks play them.
 The tracks are fixed: **Drums, Bass, Chords, Melody**. Press a track's K to re-roll that track, or the
-big K in the middle to re-roll all four. An idea can be played as an intro, a verse, a chorus or a break.
+big K in the middle to re-roll all four. An idea can be played as an intro, a verse, a build, a chorus, a drop or a break.
 
 Needs MPC OS 3.10.1 or later with External plugins enabled (Preferences, Enhancements (Beta)).
 Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4/4 only.**
@@ -16,7 +16,7 @@ Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4
 
 1. Put Kwatuor on a plugin track. The tracks send on channels 2 to 5 (Drums, Bass, Chords, Melody), which leaves channel 1 to a keyboard; change **Channel** on a track's page if needed.
 2. For each receiving track: MIDI input **Kwatuor**, the matching channel, Monitor on **Merge**.
-   Channel 2 a drum program, 3 a bass, 4 a pad or keys, 5 a lead sound.
+   Channel 2 a drum program, 3 a bass, 4 a pad or keys, 5 a lead sound. With **Counter** on (Melody page), channel 6 a second, softer lead.
 3. On the DRUMS page, set the **Kit** to match the drum program: **MPC** for a standard MPC drum program, **GM** for a
    General MIDI kit, **CHR** for notes in a row from 36 (the default). Touch a pad to hear where a sound lands.
 4. Press play, then press the big K in the middle of the square. The new idea starts on the next bar line;
@@ -32,10 +32,10 @@ Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4
 | Tile | display, push | One per track: the bar that plays as lit dots, 16 steps across, the drum sounds or the pitches up the side, with a bright line on the step that plays. Outlined in the track's colour while a new idea waits. A touch re-rolls the track |
 | Corner K | push | In each tile's outer corner: re-roll that track. Lit in the track's colour until the new idea lands. It never changes the chords |
 | Track name | switch | DRUMS, BASS, CHORDS, MELODY: that track On or off. Off = the track sends nothing, and its tile goes dark |
-| Intro, Verse, Chorus, Break | four keys | How the idea is played (see Sections). The lit key is the section that plays; a blinking one has been chosen and waits. Saved with the project, not in a Fav |
+| Intro, Verse, Build, Chorus, Drop, Break | six keys | How the idea is played (see Sections). The lit key is the section that plays; a blinking one has been chosen and waits. Saved with the project, not in a Fav |
 | Store, A to C | four keys | Three slots to play with. STORE (it blinks), then a slot: the slot takes the current state, what a Fav holds, over anything it held. A slot alone brings its state back, as the wait key says, blinking until it lands. The lit slot is the one that plays, a greyed one is empty. The section is not stored. Saved with the project |
-| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
-| Length | 1, 2, 4, 6, 8 bars | Pattern length. In a sequence that loops, only the lengths that go into it a whole number of times: a 6-bar sequence offers 1, 2 and 6, an 8-bar one 1, 2, 4 and 8. The pattern then never starts again before the loop ends |
+| Style | Techno, House, Hip-hop, Drum+Bass, Trap, Dance/Pop, Reggae/Dub, Funk, Retro Game, Cinematic, Afrobeats, Reggaeton, UK Garage, Trance, Chill | Where each track tends to play, how often chords change, swing. Choosing a style also sets Gate and Long Notes on Bass, Chords and Melody to that style's values (a recalled Fav keeps its own) |
+| Length | 1, 2, 4, 6, 8, 16 bars | Pattern length. In a sequence that loops, only the lengths that go into it a whole number of times: a 6-bar sequence offers 1, 2 and 6, an 8-bar one 1, 2, 4 and 8, a 16-bar one all but 6. The pattern then never starts again before the loop ends. Sixteen bars are four phrases, not eight bars twice: a statement, its answer, a contrast (other chords, another rhythm, the tune at its highest) and the statement's return with new endings; how far they differ follows each track's Complexity |
 | Key | C..B | Root note. Touch the KEY cap to switch **Key in** on: a note played into Kwatuor's track then sets Key (any octave, any channel) and the lamp on the cap flashes |
 | Scale | 20 scales | Major by default |
 | Chords | display | The chord of each bar by name, the bar that plays outlined. Past four bars it shows the half that plays |
@@ -58,13 +58,15 @@ Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4
 
 A single track's re-roll never changes the harmony, whatever Variations says.
 
-**Sections**: four readings of the same idea. The seeds, the key and the chords are the same in all four.
+**Sections**: six readings of the same idea. The seeds, the key and the chords are the same in all six.
 
 | Section | Drums | Bass | Chords | Melody |
 |---|---|---|---|---|
 | Intro | Hats and a soft kick; the fill of the last bar stays | Silent | Sparse | Silent |
 | Verse | Lighter, without the last two percussion sounds | As written | One voice fewer | Sparser |
+| Build | A snare roll over the whole pattern, from 1/4 notes to 1/8s to 1/16s, ever louder; the kick thins out and stops, hats stay | Holds its root | Held, one voice more | Sparser, climbing, ends open |
 | Chorus | Fuller and louder, a second sound on the snare, a crash every fourth bar | Busier, louder | One voice more | Doubled an octave up |
+| Drop | As in the Chorus | Busier, louder | Short stabs | Silent |
 | Break | No kick or snare; a snare build into the next bar where the style builds | Silent | Held | Sparse, long notes |
 
 To build a song, record each section into its own MPC sequence and chain them in Song mode, or play the section keys
@@ -81,7 +83,9 @@ while the MPC records.
 | Channel | all | 1..16 | The MIDI channel the track sends on |
 | Pads | Drums | 4..8 | How many drum sounds play: kick, snare and the two hats always, plus up to four percussion |
 | Kit | Drums | a note per sound | Eight pads laid out as on the MPC. Touch a pad to select and hear it, + and − move its note, CHR, MPC and GM fill all eight. Pads beyond the Pads count are greyed |
-| Octave, Notes, Mode | Bass, Chords, Melody | −3..+3, 1..4, Loop or Drone | Register; chord size or stacked notes; Drone is one long note a bar at most |
+| Octave, Notes | Bass, Chords, Melody | −3..+3, 1..4 | Register; chord size or stacked notes |
+| Mode | Bass, Chords | Loop or Drone | Drone is one long note a bar at most |
+| Counter | Melody | switch, 1..16 | A counter-melody: a second voice under the tune, sent on the channel below the key (6 at first). It plays chord notes where the tune holds or rests, follows the Melody's On key and sections, and shows dimmer in the Melody's display |
 | Phrase | all | display | The bar that plays: 16 steps from left to right, the eight sounds stacked with the kick lowest on Drums, pitch from low to high on the others |
 | K | all | push | Re-roll this track. Lit, in the track's colour, until the new idea lands |
 | Bar | all | display | The bar that plays and how many there are, as 2/4 |
@@ -134,11 +138,9 @@ run from this folder:
     SDK=/path/to/mpc-plugin-builder-sdk
     python3 "$SDK/tools/build.py" .
     python3 "$SDK/tools/validate.py" .
-    mkdir -p "build/Kelta - VST - Kwatuor/Presets" && cp presets/Default.xpl "build/Kelta - VST - Kwatuor/Presets/000-Default.xpl"
 
-The last line adds the preset that the browser tile opens (Sounds > Instruments). The SDK build does not copy presets,
-and it clears the output folder, so repeat it after every full build. `presets/Default.xpl` was saved on an MPC XL
-with Kwatuor on the AKAI drive: it holds that path (`/media/AKAI/VST2 Plugins/...`), so it may not match elsewhere.
+The build also makes `Presets/000-Default.xpl` from `presets/presets.json` (SDK 1.2 or later): the preset that the
+browser tile opens (Sounds > Instruments). It names the plugin, not a path, so it works wherever the folder is copied.
 
 Tests, all on the Mac against the native build:
 

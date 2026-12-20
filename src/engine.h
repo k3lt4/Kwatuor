@@ -25,8 +25,11 @@ namespace kwatuor {
 
 constexpr int kTracks = 4;
 constexpr int kStepsPerBar = 16;                      // 1/16 notes
-constexpr int kMaxBars = 8;
+constexpr int kMaxBars = 16;
 constexpr int kMaxSteps = kStepsPerBar * kMaxBars;
+// Random numbers per bar or per step are drawn for the first eight bars where they always were and for the bars
+// after them last, so every length up to eight bars is note for note what it was before there were sixteen.
+constexpr int kEarlyBars = 8, kEarlySteps = kStepsPerBar * kEarlyBars;
 constexpr int kMaxVoices = 4;
 constexpr int kDrumBaseNote = 36;                     // pad A1 on the MPC's chromatic pad map
 constexpr int kDrumPads = 8;                          // A1 kick, A2 snare, A3 closed hat, A4 open hat, A5..A8 percussion
@@ -35,8 +38,8 @@ enum Role { kDrums = 0, kBass, kChords, kMelody, kNumRoles };   // also the trac
 enum Type { kLoop = 0, kDrone, kNumTypes };
 // A section is a way of reading an idea, not another idea. kPlain is the idea as it is, with no section applied:
 // the engine's default, which the plugin never asks for.
-enum Section { kIntro = 0, kVerse, kChorus, kBreak, kNumSections, kPlain = kNumSections };
-enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kCinematic, kAfrobeats, kReggaeton, kGarage, kTrance, kNumStyles };
+enum Section { kIntro = 0, kVerse, kChorus, kBreak, kBuild, kDrop, kNumSections, kPlain = kNumSections };
+enum Style { kTechno = 0, kHouse, kHipHop, kDnB, kTrap, kPop, kReggae, kFunk, kRetroGame, kCinematic, kAfrobeats, kReggaeton, kGarage, kTrance, kChill, kNumStyles };
 
 // What a step asks of the resolve pass that runs once the mosaic is put together (generateIdea).
 enum StepFlag : uint8_t
@@ -85,6 +88,7 @@ struct Settings
     float complexity = 0.35f;          // 0..1
     float gate = 0.6f;                 // 0..1, note length as a share of the gap to the next note
     float longNotes = 0.0f;            // 0..1, chance of a long note that swallows the notes after it (where the role allows one)
+    int   climb = 0;                   // Melody: scale steps the tune rises with every quarter of the pattern, and it ends open (a build)
     uint32_t harmonySeed = 1;          // shared by all tracks: the plan (form, kick, chords)
     float harmonyComplexity = 0.35f;   // shared by all tracks, so they agree on the chord changes
 };
@@ -315,6 +319,17 @@ inline const StyleDef kStyles[kNumStyles] = {
  {{"0292029202920292", "0888088808880888", "0078007800780078"}, {75, 12, 6, 2, 3, 2}, 0.0f, 0.9f, kBanKick, {0.8f, 0.8f, 0.8f}, true},
  {1.2f, {0, 3, 3, 0, 0, 0, 0, 0, 0, 2, 1, 3}, true, kColOct, 0.0f, 0.0f, kVoSpread, {0, 2, 1, 3}},
  "9000000000200000", "9000004080880870", 4, true, "8454745484547454", {3, 2, 2, 1}, {4, 1, 1}, 0.6f, 0.2f, 0},
+// Chill (chillout, deep and slow): a soft kick on every beat, a light rim on two and four, hats that lean off the
+// beat, a long low bass on the root, one wide chord with its seventh held for two bars at a time, a sparse tune of
+// few notes with room between them. Straight, and quiet.
+{"Chill",
+ {{"9000900090009000", "9000900090009020", "9000900090000000"},
+  {"0000700000007000", "0000000000007000", "0000700000007002"},
+  "4281428142814281", "0040004000400040", 1, 0.0f, 0.0f, 0.6f, {1, 1, 0, 3, 2},
+  {row("0000600000006000"), euc(3, 16, 1, 3), euc(3, 8, 1, 4), euc(3, 8, 1, 4)}, true},
+ {{"9000000000600000", "9000000060000030", "9000006000900000"}, {70, 8, 12, 4, 4, 2}, 0.1f, 0.5f, kFreeKick, {6.0f, 4.0f, 2.0f}, true},
+ {0.8f, {1, 0, 0, 2, 1, 0, 0, 1, 4, 0, 0, 0}, false, kCol7, 0.0f, 0.3f, kVoSpread, {0, 2, 1, 3}},
+ "9000000000300000", "9000506000700400", 6, false, "6454545464545454", {2, 2, 1, 3}, {2, 2, 1}, 0.6f, 0.5f, 0},
 };
 
 // Closed hat loudness by position in the beat, one row per accent habit:
@@ -372,6 +387,8 @@ struct FormPlan
     float   gain[kMaxBars];            // how much it may: 0 (A), 1.0 (A'), 1.6 (B)
     uint8_t act[kMaxBars];             // Actor bits
     uint8_t breath[kMaxBars];          // trailing steps the melody leaves empty
+    uint8_t set[kMaxBars];             // pitched tracks, sixteen bars: 0 the idea's own dice, 1 the contrast (a third set), 2 the return
+    int8_t  arc[kMaxBars];             // Melody: scale steps the bar sits above the others (the contrast is where the tune peaks)
     uint8_t kickVar;                   // 0..2: the style's kick family
     uint8_t window;                    // 0..6 semitones: where the chord voicing window starts
     float   kickA[kStepsPerBar], kickAlt[kStepsPerBar], kickMut[kStepsPerBar];   // the kick's dice: Drums play them, Bass reads them
@@ -481,14 +498,15 @@ inline void makePlan(const Settings& s, bool pitched, Plan& plan)
         Rng r(mix(s.harmonySeed ^ 0xF0A3C1D5u));
         const float formU = r.uni(), kickVarU = r.uni(), windowU = r.uni();
         float actU[kMaxBars][2], breathU[kMaxBars];
-        for (auto& a : actU) { a[0] = r.uni(); a[1] = r.uni(); }
-        for (float& v : breathU) v = r.uni();
+        for (int b = 0; b < kEarlyBars; ++b) { actU[b][0] = r.uni(); actU[b][1] = r.uni(); }
+        for (int b = 0; b < kEarlyBars; ++b) breathU[b] = r.uni();
         for (float& v : f.kickA) v = r.uni();
         for (float& v : f.kickAlt) v = r.uni();
         for (float& v : f.kickMut) v = r.uni();
+        for (int b = kEarlyBars; b < kMaxBars; ++b) { actU[b][0] = r.uni(); actU[b][1] = r.uni(); breathU[b] = r.uni(); }
 
-        int top = 0;                   // the strongest cadence this length has: 0, 1, 2, 3 for 1, 2, 4, 8 bars
-        while ((1 << top) < bars) ++top;
+        int top = 0;                   // the strongest cadence this length has: 0, 1, 2, 3 for 1, 2, 4, 8 bars and more
+        while ((1 << top) < bars && top < 3) ++top;
         const int form = pickW(style.formW, 4, formU);
         for (int b = 0; b < kMaxBars; ++b)
         {
@@ -507,6 +525,17 @@ inline void makePlan(const Settings& s, bool pitched, Plan& plan)
                 if (f.gain[b] < 1.0f) f.gain[b] = 1.0f;
             }
             if (bars == 1) f.from[b] = kStepsPerBar;
+            // Sixteen bars are four phrases: statement, answer (the second half of eight, as above), contrast and
+            // return. The contrast opens on dice of its own, untouched, and is where the tune climbs highest; the
+            // return is the statement again with other endings than the answer had.
+            if (bars > kEarlyBars && b >= kEarlyBars)
+            {
+                static const int8_t kArc[4] = {1, 1, 2, 1};
+                const bool contrast = b / 4 == 2;
+                f.set[b] = contrast ? 1 : 2;
+                if (contrast) { f.arc[b] = kArc[b % 4]; if (b % 4 == 0) { f.from[b] = kStepsPerBar; f.gain[b] = 0.0f; } }
+                else { if (f.from[b] > 8) f.from[b] = 8; if (f.gain[b] < 2.0f) f.gain[b] = 2.0f; }   // the first half of each bar is the statement's
+            }
             if (cad >= 1)
             {
                 const int first = pickW(style.actW, 3, actU[b][0]);
@@ -556,20 +585,37 @@ inline void makePlan(const Settings& s, bool pitched, Plan& plan)
     const float tplU = r.uni();
     float substU[4], rank[kMaxBars], halfU[kMaxBars];
     for (float& v : substU) v = r.uni();
-    for (float& v : rank) v = r.uni();
-    for (float& v : halfU) v = r.uni();
+    for (int b = 0; b < kEarlyBars; ++b) rank[b] = r.uni();
+    for (int b = 0; b < kEarlyBars; ++b) halfU[b] = r.uni();
     const float pedalU = r.uni();
+    for (int b = kEarlyBars; b < kMaxBars; ++b) { rank[b] = r.uni(); halfU[b] = r.uni(); }
+    const float bridgeU = r.uni();
+    float bridgeSubstU[4];
+    for (float& v : bridgeSubstU) v = r.uni();
 
     const uint8_t* tpl = kTemplates[pickW(h.tplW, 12, tplU)];
     // Complexity reveals the progression bar by bar, in an order of its own: a bar not yet revealed holds the chord before it.
     float reveal = 3.0f * h.move * (s.harmonyComplexity - 0.05f);
     reveal = reveal < 0.0f ? 0.0f : (reveal > 1.0f ? 1.0f : reveal);
     auto degreeOf = [&](int e) { return role[tpl[e]][substU[e] < 0.25f ? 1 : 0]; };
+    // Sixteen bars: the third phrase is a bridge. It starts away from the tonic, on the first chord of the progression
+    // that is not Home (the Sub when it has none), moves between that one and another, and ends on the Turn, which
+    // leads back into the progression for the last four bars.
+    uint8_t bridge[4] = {kSub, kSub, kColr, kTurn};
+    {
+        int x = kSub;
+        for (int e = 3; e >= 1; --e) if (tpl[e] != kHome) x = tpl[e];
+        const int y = x == kSub ? kColr : kSub;
+        static const uint8_t kShape[4][3] = {{0, 0, 1}, {0, 2, 0}, {0, 1, 0}, {1, 0, 1}};   // 0 the first, 1 the other, 2 Home
+        const uint8_t* shape = kShape[clampi((int)(bridgeU * 4.0f), 0, 3)];
+        for (int e = 0; e < 3; ++e) bridge[e] = (uint8_t)(shape[e] == 0 ? x : (shape[e] == 1 ? y : (int)kHome));
+    }
     uint8_t chord[kMaxBars] = {};
     for (int b = 1; b < bars; ++b)
     {
         const int e = (b == bars - 1 && bars < 4) ? 3 : b % 4;
-        chord[b] = rank[b] < reveal ? degreeOf(e) : chord[b - 1];
+        const int degree = bars > kEarlyBars && b / 4 == 2 ? role[bridge[e]][bridgeSubstU[e] < 0.25f ? 1 : 0] : degreeOf(e);
+        chord[b] = rank[b] < reveal ? degree : chord[b - 1];
     }
     for (int b = 0; b < bars; ++b) ch.root[2 * b] = ch.root[2 * b + 1] = chord[b];
     if (bars > 4 && rank[bars - 1] < reveal)           // the last bar of more than four turns round, in two chords when it can
@@ -620,6 +666,18 @@ inline int dieIndex(const FormPlan& f, const StyleDef& style, const float mut[kS
 {
     int q = (pos >= kStepsPerBar / 2 && cell[pos - kStepsPerBar / 2] >= style.cellBreak) ? pos - kStepsPerBar / 2 : pos;
     if (pos >= f.from[bar] && mut[pos] < f.gain[bar] * complexity * style.vary) q = kStepsPerBar + pos;
+    return q;
+}
+
+// The same for the pitched tracks, which have a third set of dice for the contrast of a sixteen-bar phrase and
+// change the return on other steps than the answer (the steps the answer was least ready to change).
+inline int dieIndexPitched(const FormPlan& f, const StyleDef& style, const float mut[kStepsPerBar], const float cell[kStepsPerBar / 2], int bar, int pos, float complexity)
+{
+    const int q = (pos >= kStepsPerBar / 2 && cell[pos - kStepsPerBar / 2] >= style.cellBreak) ? pos - kStepsPerBar / 2 : pos;
+    const int set = f.set[bar];
+    if (pos >= f.from[bar] && (set == 2 ? 1.0f - mut[pos] : mut[pos]) < f.gain[bar] * complexity * style.vary) return kStepsPerBar + pos;
+    // The contrast comes in with Complexity like every other difference between bars: none at 0.
+    if (set == 1 && 1.0f - mut[pos] < 2.5f * complexity * style.vary) return 2 * kStepsPerBar + q;
     return q;
 }
 
@@ -732,8 +790,9 @@ inline void generateDrums(Pattern& p, uint32_t seed, uint32_t anchor, const Sett
     for (float& v : sh) v = r.uni();
     for (float& v : mut) v = r.uni();
     for (float& v : cell) v = r.uni();
-    for (float& v : stepU) v = r.uni();
+    for (int i = 0; i < kEarlySteps; ++i) stepU[i] = r.uni();
     for (float& v : xk) v = r.uni();
+    for (int i = kEarlySteps; i < kMaxSteps; ++i) stepU[i] = r.uni();
 
     // The anchor: what stays through every variation of this beat. A new beat gets a new one.
     Rng a(anchor ^ 0xD2u);
@@ -921,11 +980,13 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
 
     Rng r(seed);
     // [0] function / contour  [1] choice  [2] velocity and gate jitter  [3] long  [4] rhythm  [5] root flip / inversion
-    float u[6][2 * kStepsPerBar], mut[kStepsPerBar], cell[kStepsPerBar / 2];
-    for (auto& m : u) for (float& v : m) v = r.uni();
+    // Three sets of sixteen: A, Alt, and the contrast of a sixteen-bar phrase.
+    float u[6][3 * kStepsPerBar], mut[kStepsPerBar], cell[kStepsPerBar / 2];
+    for (auto& m : u) for (int i = 0; i < 2 * kStepsPerBar; ++i) m[i] = r.uni();
     for (float& v : mut) v = r.uni();
     for (float& v : cell) v = r.uni();
     const float answerU = r.uni();     // Melody: whether the answering bars sit above or below the first
+    for (auto& m : u) for (int i = 2 * kStepsPerBar; i < 3 * kStepsPerBar; ++i) m[i] = r.uni();
 
     auto degNote = [&](int degree)     // scale degree (may be negative or beyond one octave) to a note
     {
@@ -952,14 +1013,15 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
 
     // Melody: one contour over the scale, mostly by step. A leap is followed by a step back, as a singer
     // would. The odds do not depend on any knob: Complexity only scales how far the line travels.
-    int walk[2 * kStepsPerBar];
+    int walk[3 * kStepsPerBar];
     bool member[8] = {true};           // the scale degrees the tune uses: few of them make a hook
     if (role == kMelody)
     {
         int deg = 0, back = 0;
-        for (int i = 0; i < 2 * kStepsPerBar; ++i)
+        for (int i = 0; i < 3 * kStepsPerBar; ++i)
         {
             if (i == kStepsPerBar) { deg = walk[kStepsPerBar / 2]; back = 0; }   // the Alt line branches off mid-bar
+            if (i == 2 * kStepsPerBar) { deg = 2; back = 0; }                    // the contrast is a line of its own, from a third up
             const float x = u[0][i];
             const int sign = u[1][i] < 0.5f ? -1 : 1;
             const int size = x < 0.25f ? 0 : (x < 0.80f ? 1 : (x < 0.95f ? 2 : 3));
@@ -1009,8 +1071,9 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
                 any = true;
                 continue;
             }
-            const int ui = dieIndex(form, style, mut, cell, bar, pos, c);
-            int w = weights[pos] - '0';
+            const int ui = dieIndexPitched(form, style, mut, cell, bar, pos, c);
+            // The tune's contrast also moves its rhythm: the style's figure, a beat late.
+            int w = weights[role == kMelody && ui >= 2 * kStepsPerBar ? (pos + kStepsPerBar - 4) % kStepsPerBar : pos] - '0';
             float need;
             if (role == kBass)
             {
@@ -1060,7 +1123,7 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
         st = Step();
         const int bar = i / kStepsPerBar, pos = i % kStepsPerBar;
         if (!hit[i]) continue;
-        const int ui = dieIndex(form, style, mut, cell, bar, pos, c);
+        const int ui = dieIndexPitched(form, style, mut, cell, bar, pos, c);
         const int slot = chordAt(plan, i, bars);
         const uint8_t* tone = ch.tone[slot];
         // A long note lasts a beat or two and swallows the notes that would have fallen inside it. Which ones
@@ -1069,7 +1132,7 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
         // role decides below whether this note can be one, and how far it may reach (never over a chord change).
         // The tune rolls that die once per beat, and for beats 3 and 4 by themselves: rolled per note and with the
         // half-bar figure, a busy tune at Long 25 % was two held notes a bar.
-        const int longDie = role == kMelody ? (ui >= kStepsPerBar ? kStepsPerBar : 0) + (pos & ~3) : ui;
+        const int longDie = role == kMelody ? ui / kStepsPerBar * kStepsPerBar + (pos & ~3) : ui;
         const bool wantLong = s.type != kDrone && u[3][longDie] < s.longNotes;
         bool longNote = wantLong;
         float gate = 1.0f + (u[2][ui] - 0.5f) * 0.6f * c;             // Complexity loosens the lengths a little
@@ -1160,7 +1223,7 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
                 // The contour picks a degree, the pitch set pulls it to the nearest of its notes (a tie goes down).
                 // Beats 3 and 4 repeat the rhythm of beats 1 and 2 but go on along the contour: the same pitches
                 // again would leave a bar two or three notes to sing.
-                int deg = iround((float)walk[ui >= kStepsPerBar ? ui : pos] * (0.72f + 0.8f * c));
+                int deg = iround((float)walk[ui >= 2 * kStepsPerBar ? 2 * kStepsPerBar + pos : (ui >= kStepsPerBar ? ui : pos)] * (0.72f + 0.8f * c));
                 // Question and answer: every second bar restates the figure a scale step away (the strong notes then
                 // find their chord tones from there). Where the phrase form lets a bar differ, that part moves too,
                 // a B part further. A figure that moves with the chords only answers where the chord has not moved.
@@ -1170,7 +1233,8 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
                     float gain = pos >= form.from[bar] ? form.gain[bar] : 0.0f;
                     const bool answers = (bar & 1) && (!style.sequenced || ch.root[2 * bar] == ch.root[2 * bar - 2]);
                     if (answers && gain < 1.0f) gain = 1.0f;
-                    deg += (answerU < 0.5f ? -1 : 1) * iround(gain * lift);
+                    deg += (answerU < 0.5f ? -1 : 1) * iround(gain * lift) + iround((float)form.arc[bar] * lift);
+                    deg += s.climb * (4 * i / p.length);
                 }
                 int oct = deg / sc.size, idx = deg % sc.size;
                 if (idx < 0) { idx += sc.size; --oct; }
@@ -1203,7 +1267,7 @@ inline void generatePitched(Pattern& p, uint32_t seed, uint32_t anchor, const Se
                     // root or third (it settles), the others on its fifth or third (they stay open). A tone that sits a
                     // semitone above another note of the chord would grate when held, so the next one stands in.
                     static const uint8_t kSettle[3] = {0, 1, 2}, kOpen[3] = {2, 1, 0};
-                    const uint8_t* order = bar == bars - 1 ? kSettle : kOpen;
+                    const uint8_t* order = bar == bars - 1 && !s.climb ? kSettle : kOpen;
                     uint8_t rest[2] = {tone[order[0]], tone[order[0]]};
                     int n = 0;
                     for (int k = 0; k < 3 && n < 2; ++k)
@@ -1279,7 +1343,7 @@ inline void resetIdea(Idea& d, uint32_t seed)
 inline void varyIdea(Idea& d, uint32_t seed, float fraction)
 {
     int use[kSlots] = {};
-    for (int i = 0; i < kMaxSteps; ++i) ++use[d.owner[i] % kSlots];
+    for (int i = 0; i < kEarlySteps; ++i) ++use[d.owner[i] % kSlots];
     int slot = 0;
     for (int q = 1; q < kSlots; ++q) if (use[q] < use[slot]) slot = q;
     Rng r(seed ^ 0xA5C31E77u);
@@ -1410,7 +1474,11 @@ inline void addPad(Step& st, int pad, int velocity)
 //           every snare, a crash on the downbeat of every fourth bar.
 //   Break   no kick, snare or bass; chords held, a sparse tune in long notes; where the style builds, a snare
 //           build over the second half of the last bar.
-// The seeds, the key and the chords are the same in all four.
+//   Build   the way into a Chorus or a Drop, over the whole pattern: everything gets louder, a snare roll goes from
+//           1/4 notes to 1/8s to 1/16s while the kick thins out and stops, hats stay; the bass holds its root, chords
+//           are held with one more voice, and a sparse tune climbs and ends open.
+//   Drop    drums and bass as in the Chorus, chords as short stabs, no tune.
+// The seeds, the key and the chords are the same in all of them.
 inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Settings& settings, const TrackSettings& track)
 {
     Settings s = settings;
@@ -1440,12 +1508,44 @@ inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Sett
         if (role == kChords) s.type = kDrone;
         if (role == kMelody) { s.density *= 0.5f; s.longNotes += 0.3f; }
     }
+    else if (section == kBuild)
+    {
+        if (role == kBass) s.type = kDrone;
+        if (role == kChords) { s.type = kDrone; if (t.voices < kMaxVoices) ++t.voices; }
+        if (role == kMelody) { s.density *= 0.6f; s.climb = 1; }
+    }
+    else if (section == kDrop)
+    {
+        silent = role == kMelody;
+        if (role == kDrums || role == kBass) s.density += 0.2f;
+        if (role == kChords) { s.type = kLoop; s.gate *= 0.3f; s.longNotes = 0.0f; }
+    }
     buildIdea(p, scratch, d, s, t);
     if (section == kPlain) return;
     if (silent) { for (int i = 0; i < p.length; ++i) p.steps[i] = Step(); return; }
 
     const int lastBar = p.length - kStepsPerBar;
-    if (section == kChorus)
+    if (section == kBuild)
+    {
+        for (int i = 0; i < p.length; ++i)   // from a little under to well over
+        {
+            Step& st = p.steps[i];
+            const float gain = 0.8f + 0.35f * (float)i / (float)p.length;
+            for (int v = 0; v < st.count; ++v) st.vel[v] = (uint8_t)clampi(iround((float)st.vel[v] * gain), 1, 127);
+            st.velocity = (uint8_t)clampi(iround((float)st.velocity * gain), 0, 127);
+        }
+        if (role == kDrums)
+            for (int i = 0; i < p.length; ++i)
+            {
+                Step& st = p.steps[i];
+                const int quarter = 4 * i / p.length, pos = i % kStepsPerBar;
+                // The kick: as it is, then on the beats only, then gone. Snare, percussion and fills give way to the roll.
+                if (st.count) dropPads(st, [&](int pad) { return pad == 1 || pad >= 4 || (pad == 0 && (quarter == 3 || (quarter == 2 && pos % 4))); });
+                if (pos % (quarter < 2 ? 4 : (quarter == 2 ? 2 : 1)) == 0) addPad(st, 1, 52 + 70 * i / p.length);
+            }
+        return;
+    }
+    if (section == kChorus || section == kDrop)
     {
         for (int i = 0; i < p.length; ++i)
         {
@@ -1500,6 +1600,130 @@ inline void generateIdea(Pattern& p, Pattern& scratch, const Idea& d, const Sett
             static const int kAt[7] = {8, 10, 12, 13, 14, 15, -1};
             for (int k = 0; kAt[k] >= 0; ++k) { Step& st = p.steps[lastBar + kAt[k]]; addPad(st, 1, 58 + 10 * k); st.flags |= kFFill; }
         }
+    }
+}
+
+// The counter-melody: a second voice for the tune, made from the tune itself once it is finished (so it follows the
+// section the tune is read in, and is silent where the tune is). It moves where the tune holds a note or rests, on
+// the 1/8 notes; it plays notes of the chord of the moment, below the tune, and rather against the tune's direction
+// than with it, a third or a sixth away where it can. `anchor` is the tune's: its variations keep the same dice.
+constexpr int kCounterLo = -15, kCounterHi = 4;   // its register, in semitones from the tune's tonic
+inline void generateCounter(Pattern& out, const Pattern& lead, const Settings& settings, const TrackSettings& track, uint32_t anchor, Plan& plan)
+{
+    Settings s = settings;
+    const auto unit = [](float v) { return !(v >= 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v); };
+    s.density = unit(s.density); s.gate = unit(s.gate); s.harmonyComplexity = unit(s.harmonyComplexity);
+    s.tonic = clampi(s.tonic, 0, 11);
+    const int length = clampi(lead.length / kStepsPerBar, 1, kMaxBars) * kStepsPerBar, bars = length / kStepsPerBar;
+    s.bars = bars;
+    out.length = length;
+    for (Step& st : out.steps) st = Step();
+
+    // The tune as the counter hears it: where it strikes, and the note that sounds on every step (-1: none).
+    int sounding[kMaxSteps], lastNote = -1, first = -1;
+    bool onset[kMaxSteps];
+    for (int i = 0; i < length; ++i) { onset[i] = lead.steps[i].count > 0; sounding[i] = -1; if (onset[i] && first < 0) first = i; }
+    if (first < 0) return;
+    for (int i = 0; i < length; ++i)
+    {
+        const Step& st = lead.steps[i];
+        if (!st.count) continue;
+        const int steps = clampi((int)std::floor(st.gate + 0.2f), 1, length);
+        for (int k = 0; k < steps; ++k)
+        {
+            const int j = (i + k) % length;
+            if (k && onset[j]) break;
+            sounding[j] = st.note[0];
+        }
+    }
+    makePlan(s, true, plan);
+
+    Rng r(anchor ^ 0xC0FFEE11u);
+    float u[kMaxSteps], jit[kMaxSteps];
+    for (int i = 0; i < kEarlySteps; ++i) u[i] = r.uni();
+    for (int i = 0; i < kEarlySteps; ++i) jit[i] = r.uni();
+    for (int i = kEarlySteps; i < kMaxSteps; ++i) { u[i] = r.uni(); jit[i] = r.uni(); }
+
+    // Rhythm: per bar, the 1/8 notes the tune leaves free, the ones it rests on before the ones it holds over.
+    const int cap = s.section == kBreak ? 2 : (s.section == kVerse ? 3 : 4);
+    const float amount = 0.45f + 0.5f * s.density;
+    bool plays[kMaxSteps] = {};
+    for (int bar = 0; bar < bars; ++bar)
+    {
+        float score[kStepsPerBar / 2];
+        int n = 0;
+        for (int e = 0; e < kStepsPerBar / 2; ++e)
+        {
+            const int i = bar * kStepsPerBar + 2 * e;
+            float w = onset[i] ? 0.0f : (sounding[i] < 0 ? 0.75f : (onset[(i + length - 1) % length] ? 0.25f : 0.5f));
+            if (w > 0.0f && e % 2 == 0) w += 0.15f;
+            score[e] = w > 0.0f && u[i] < w * amount ? u[i] / w : kNoHit;
+        }
+        for (; n < cap; ++n)
+        {
+            int best = -1;
+            for (int e = 0; e < kStepsPerBar / 2; ++e) if (score[e] < kNoHit && (best < 0 || score[e] < score[best])) best = e;
+            if (best < 0) break;
+            plays[bar * kStepsPerBar + 2 * best] = true;
+            score[best] = kNoHit;
+        }
+        if (n) continue;
+        int at = bar * kStepsPerBar;      // a bar is never left empty: the first 1/8 the tune does not strike, else the downbeat
+        for (int e = 0; e < kStepsPerBar / 2; ++e) if (!onset[bar * kStepsPerBar + 2 * e]) { at = bar * kStepsPerBar + 2 * e; break; }
+        plays[at] = true;
+    }
+
+    // Pitch: the chord tone that costs least.
+    const int base = 60 + (s.tonic > 6 ? s.tonic - 12 : s.tonic) + 12 * clampi(track.octave, -5, 5);
+    int prev = base - 5, leadThen = -1;
+    for (int i = 0; i < length; ++i) { if (sounding[i] >= 0) lastNote = sounding[i]; }   // what rings into the first bar
+    for (int i = 0; i < length; ++i)
+    {
+        if (sounding[i] >= 0) lastNote = sounding[i];
+        if (!plays[i]) continue;
+        const uint8_t* tone = plan.chord.tone[chordAt(plan, i, bars)];
+        const int leadNow = lastNote, dir = leadThen < 0 || leadNow == leadThen ? 0 : (leadNow > leadThen ? 1 : -1);
+        int bestNote = -1;
+        float bestCost = kNoHit;
+        for (int note = base + kCounterLo; note <= base + kCounterHi; ++note)
+        {
+            const int pc = ((note - base) % 12 + 12) % 12;
+            int k = 0;
+            while (k < 4 && tone[k] != pc) ++k;
+            if (k == 4) continue;
+            const int step = note - prev, leap = step < 0 ? -step : step;
+            float cost = (float)leap + (leap == 0 ? 2.5f : 0.0f) + (leap > 7 ? 4.0f : 0.0f);
+            if (dir && step && (step > 0) == (dir > 0)) cost += 2.0f;
+            if (leadNow >= 0)
+            {
+                const int d = ((leadNow - note) % 12 + 12) % 12;
+                if (note > leadNow - 3) cost += 20.0f;
+                if (d == 0) cost += 3.0f;
+                else if (d == 1 || d == 2 || d == 6 || d == 10 || d == 11) cost += 6.0f;
+                else if (d == 3 || d == 4 || d == 8 || d == 9) cost -= 1.5f;
+            }
+            cost += 1.5f * jit[(i + 7 * (note - base - kCounterLo)) % (length > kEarlySteps ? kMaxSteps : kEarlySteps)];
+            if (cost < bestCost) { bestCost = cost; bestNote = note; }
+        }
+        if (bestNote < 0) bestNote = pcNear(prev, (tone[0] + base) % 12);
+        Step& st = out.steps[i];
+        st.count = 1;
+        st.note[0] = (uint8_t)foldNote(bestNote);
+        finishStep(st, 74 + (i % 4 == 0 ? 6 : 0) + iround(jit[i] * 10.0f) - 5, 1.0f);
+        prev = bestNote; leadThen = leadNow;
+    }
+
+    // Length: to the next of its own notes, six steps at most; Gate as for the tune.
+    int next = -1;
+    for (int i = 0; i < length; ++i) if (out.steps[i].count) { next = i + length; break; }
+    for (int i = length - 1; i >= 0; --i)
+    {
+        Step& st = out.steps[i];
+        if (!st.count) continue;
+        const float dist = (float)(next - i);
+        next = i;
+        const float len = (dist < 6.0f ? dist : 6.0f) * (s.gate >= 0.99f ? 0.98f : 0.35f + 0.6f * s.gate);
+        st.gate = len >= 0.1f ? len : 0.1f;
     }
 }
 

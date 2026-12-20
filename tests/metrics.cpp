@@ -345,6 +345,118 @@ int main(int argc, char** argv)
         std::printf("    bar 3 keeps the motif of bar 1          %5.1f %%  (>= 80)        %s\n", pct(motifSame, motifSteps), verdict(pct(motifSame, motifSteps) >= 80.0));
     }
 
+#ifdef KWATUOR_ENGINE_VERSION
+    // The counter-melody: 100 tunes per style and section, 4 bars, with the plugin's default knobs.
+    {
+        static Pattern lead, scratch, counter;
+        static Plan plan;
+        long notes = 0, offChord = 0, together = 0, above = 0, outside = 0, bars = 0, emptyBars = 0, silentWrong = 0, sweet = 0, heard = 0, changed = 0;
+        for (int style = 0; style < kNumStyles; ++style)
+            for (int section = 0; section <= kPlain; ++section)
+                for (int n = 0; n < 100; ++n)
+                {
+                    Settings s = settingsFor(style, n % 2, 4, 0.35f, 0.25f, 200000u + (uint32_t)n);
+                    s.density = 0.55f; s.section = section;
+                    TrackSettings t; t.role = kMelody; t.voices = 1;
+                    Idea idea; resetIdea(idea, 777u + (uint32_t)(n * 31 + style));
+                    generateIdea(lead, scratch, idea, s, t);
+                    generateCounter(counter, lead, s, t, idea.anchor, plan);
+                    Harmony h; harmony(s, h);
+                    int leadNotes = 0, sounding[kMaxSteps];
+                    for (int i = 0; i < lead.length; ++i) { leadNotes += lead.steps[i].count > 0; sounding[i] = -1; }
+                    for (int i = 0; i < lead.length; ++i)
+                        if (lead.steps[i].count)
+                            for (int k = 0; k < std::max(1, (int)std::floor(lead.steps[i].gate + 0.2f)); ++k)
+                            { const int j = (i + k) % lead.length; if (k && lead.steps[j].count) break; sounding[j] = lead.steps[i].note[0]; }
+                    const int base = 60 + (s.tonic > 6 ? s.tonic - 12 : s.tonic);
+                    for (int bar = 0; bar < lead.length / 16; ++bar)
+                    {
+                        int inBar = 0;
+                        for (int pos = 0; pos < 16; ++pos)
+                        {
+                            const int i = bar * 16 + pos;
+                            const Step& st = counter.steps[i];
+                            if (!st.count) continue;
+                            ++inBar; ++notes;
+                            bool tone = false;
+                            for (int k = 0; k < 4; ++k) tone = tone || h.pcs[i][k] == st.note[0] % 12;
+                            offChord += !tone;
+                            together += lead.steps[i].count > 0;
+                            outside += st.note[0] < base + kCounterLo || st.note[0] > base + kCounterHi;
+                            if (sounding[i] >= 0)
+                            {
+                                ++heard;
+                                above += st.note[0] >= sounding[i];
+                                const int d = (sounding[i] - st.note[0]) % 12;
+                                sweet += d == 3 || d == 4 || d == 8 || d == 9;
+                            }
+                        }
+                        if (leadNotes) { ++bars; emptyBars += inBar == 0; } else silentWrong += inBar;
+                    }
+                    Idea varied = idea; varyIdea(varied, 4242u + (uint32_t)n, 0.25f);
+                    static Pattern lead2, counter2;
+                    generateIdea(lead2, scratch, varied, s, t);
+                    generateCounter(counter2, lead2, s, t, varied.anchor, plan);
+                    for (int i = 0; i < counter.length; ++i) if (counter.steps[i].count || counter2.steps[i].count) { ++changed; if (counter.steps[i].count && counter2.steps[i].count && counter.steps[i].note[0] == counter2.steps[i].note[0]) --changed; }
+                }
+        std::printf("\ncounter-melody: %ld notes over %ld bars\n", notes, bars);
+        std::printf("    notes that are chord tones              %5.1f %%  (= 100)        %s\n", pct(notes - offChord, notes), verdict(offChord == 0));
+        std::printf("    notes struck with the tune              %5.1f %%  (< 3)          %s\n", pct(together, notes), verdict(pct(together, notes) < 3.0));
+        std::printf("    notes at or above the tune's            %5.1f %%  (< 1)          %s\n", pct(above, heard), verdict(pct(above, heard) < 1.0));
+        std::printf("    notes outside its register              %5ld     (= 0)          %s\n", outside, verdict(outside == 0));
+        std::printf("    a third or a sixth from the tune        %5.1f %%  (>= 50)        %s\n", pct(sweet, heard), verdict(pct(sweet, heard) >= 50.0));
+        std::printf("    bars of the tune it leaves empty        %5ld     (= 0)          %s\n", emptyBars, verdict(emptyBars == 0));
+        std::printf("    notes while the tune is silent          %5ld     (= 0)          %s\n", silentWrong, verdict(silentWrong == 0));
+        std::printf("    notes per bar                           %5.2f    (1..4)         %s\n", (double)notes / (double)bars, verdict(notes >= bars && notes <= 4 * bars));
+        std::printf("    notes a variation of the tune changes   %5.1f %%  (< 60)         %s\n", pct(changed, notes), verdict(pct(changed, notes) < 60.0));
+    }
+
+    // Sixteen bars: four phrases (statement, answer, contrast, return), 100 ideas per style, default knobs.
+    {
+        static Pattern pat16[kTracks], scratch;
+        std::printf("\nsixteen bars                 tune: distinct bars, contrast new, peak in 9-12 | bar 9 off the tonic | Cmplx 0\n");
+        double allDistinct = 0.0; long allIdeas = 0, allNew = 0, allPeak = 0;
+        for (int style = 0; style < kNumStyles; ++style)
+        {
+            long distinct = 0, fresh = 0, peak = 0, away = 0, revealed = 0, flat = 0, endsHome = 0;
+            const int n16 = 100;
+            for (int n = 0; n < n16; ++n)
+            {
+                for (int pass = 0; pass < 2; ++pass)   // the plugin's default Complexity, then none
+                {
+                    Settings s = settingsFor(style, n % 2, 16, pass ? 0.0f : 0.35f, 0.0f, 300000u + (uint32_t)n);
+                    Idea idea; resetIdea(idea, 4242u + (uint32_t)(n * 17 + style));
+                    TrackSettings t; t.role = kMelody; t.voices = 1;
+                    generateIdea(pat16[kMelody], scratch, idea, s, t);
+                    const Pattern& p = pat16[kMelody];
+                    if (pass) { flat += distinctBars(p, 8) == 1; continue; }
+                    distinct += distinctBars(p);
+                    bool isNew = true;
+                    for (int b = 8; b < 12; ++b) for (int a = 0; a < 8; ++a) isNew = isNew && !sameBar(p, a, b);
+                    fresh += isNew;
+                    int top = -1, topBar = 0;
+                    for (int i = 0; i < p.length; ++i) if (p.steps[i].count && p.steps[i].note[0] > top) { top = p.steps[i].note[0]; topBar = i / 16; }
+                    peak += topBar / 4 == 2;
+                    Plan plan; makePlan(s, true, plan);
+                    bool moves = false;
+                    for (int b = 1; b < 8; ++b) moves = moves || plan.chord.root[2 * b] != 0;
+                    if (moves) { ++revealed; away += plan.chord.root[16] != 0; }
+                    int last = -1;
+                    for (int i = p.length - 16; i < p.length; ++i) if (p.steps[i].count) last = i;
+                    if (last >= 0) { const uint8_t* tone = plan.chord.tone[chordAt(plan, last, 16)]; const int pc = p.steps[last].note[0] % 12; endsHome += pc == tone[0] || pc == tone[1] || pc == tone[2]; }
+                    else ++endsHome;
+                }
+            }
+            allDistinct += (double)distinct; allIdeas += n16; allNew += fresh; allPeak += peak;
+            std::printf("  %-12s %5.1f of 16   %5.1f %%   %5.1f %%   | %5.1f %% of %3ld | %5.1f %% one bar  %s\n", kStyles[style].name, (double)distinct / n16, pct(fresh, n16), pct(peak, n16),
+                        pct(away, revealed), revealed, pct(flat, n16), verdict(distinct >= 6 * n16 && flat == n16 && endsHome == n16));
+        }
+        std::printf("    distinct bars of the tune, all styles   %5.1f    (>= 10)        %s\n", allDistinct / (double)allIdeas, verdict(allDistinct >= 10.0 * (double)allIdeas));
+        std::printf("    contrast repeats no bar of 1..8         %5.1f %%  (>= 80)        %s\n", pct(allNew, allIdeas), verdict(pct(allNew, allIdeas) >= 80.0));
+        std::printf("    the tune's highest note is in bars 9-12 %5.1f %%  (>= 60)        %s\n", pct(allPeak, allIdeas), verdict(pct(allPeak, allIdeas) >= 60.0));
+    }
+#endif
+
     // Cost: generateIdea on a mosaic that uses all eight slots, mean of the four roles and the ten styles.
     {
         Idea ideas[kTracks];

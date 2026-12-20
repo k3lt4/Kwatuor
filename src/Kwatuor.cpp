@@ -72,6 +72,7 @@ constexpr int kLiveSlots = 3;   // the slots A to C on MAIN: states stored and r
 
 // The chord strip has four cells: the bars of the pattern, or with eight bars the half that is playing.
 constexpr int kChordCells = 4;
+constexpr int kFirstSections = 4;   // Intro, Verse, Chorus, Break: the sections whose key lamps sit together among the parameters
 
 // The note displays show the bar that plays: 16 columns, one per 1/16 step. A column of Drums has a bit per sound,
 // a column of the other tracks a bit per row of 16 rows of pitch, low to high across the track's range. A film strip
@@ -141,16 +142,16 @@ enum ParamIndex
     kRollRate,                          // these three belonged to a hat roll that is gone: they do nothing, and are kept
     kRoll,                              // so that what follows stays in place
     kRollTap,
-    kSection,                           // choice: Intro, Verse, Chorus, Break: how the idea is read. Saved, not in a Fav
-    kSecLook,                           // x4 display, how a section key looks: 0 plain, 1 playing, 2 chosen and waiting (it blinks between 2 and 0)
-    kChord = kSecLook + kNumSections,   // x4 display: its text is the chord of a bar; the number is that chord's code (chordCode)
+    kSection,                           // choice: Intro, Verse, Chorus, Break, Build, Drop: how the idea is read. Saved, not in a Fav
+    kSecLook,                           // x4 display, how a section key looks: 0 plain, 1 playing, 2 chosen and waiting (it blinks between 2 and 0). The first four sections; the others are kSecLookMore
+    kChord = kSecLook + kFirstSections, // x4 display: its text is the chord of a bar; the number is that chord's code (chordCode)
     kChordLook = kChord + kChordCells,  // display: how many cells of the chord strip are in use and which one is playing (chordLook)
     kOnPhrase,                          // switch: what waits, waits for the start of the pattern, not just the bar line (see waitMode)
     kWaitKey,                           // push button: the next of Now, On bar, On phrase
     kWaitLook,                          // display: 0 Now, 1 On bar, 2 On phrase
-    kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 8 + bars - 1
+    kBarText,                           // display: its text is the bar that plays and how many there are ("2/4"); the number is bar * 16 + bars - 1
     kGrid,                              // x224 display: the bar that plays, as lit dots (see gridParam)
-    kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8 bars; in a loop of the host, only those that go into it
+    kLength = kGrid + kGridParams,      // choice: 1, 2, 4, 6, 8, 16 bars; in a loop of the host, only those that go into it
     kOnLook,                            // x4 display, a track's On key: +1 the key is lit (it blinks while the switch waits), +2 the track is on
     kSlotStore = kOnLook + kTracks,     // push button, Store: the next slot key pressed takes the current state; pressed again, it lets go
     kSlotStoreLook,                     // display: 0 plain, 1 lit (it blinks while Store waits for a slot)
@@ -159,8 +160,15 @@ enum ParamIndex
     kBpmLook = kSlotLook + kLiveSlots,  // display, the tempo window: style * 3 + (0 the tempo suits the style, 1 it is too slow, 2 too fast)
     kBpmFits,                           // display: its text is the host tempo while it suits the style, else blank (0)
     kBpmOff,                            // display: its text is the host tempo while it does not, else blank (0)
-    kNumParams
+    kCounterOn,                         // switch: the Melody track also plays its counter-melody, on a channel of its own. Saved, not in a Fav
+    kCounterCh,                         // choice: 1..16, the channel the counter-melody is sent on
+    kCounterChUp,                       // stepper keys for it
+    kCounterChDown,
+    kCounterGrid,                       // x64 display: the counter-melody's notes in the Melody display, laid out as the Melody's own (kGrid)
+    kSecLookMore = kCounterGrid + kGridCols * kPitchNibs,   // x2 display: kSecLook for Build and Drop
+    kNumParams = kSecLookMore + kNumSections - kFirstSections
 };
+inline int secLookParam(int section) { return section < kFirstSections ? kSecLook + section : kSecLookMore + section - kFirstSections; }
 
 // Pad art: kArtHues patterns x kArtShapes sizes (the track's colour is fixed). A variation keeps the
 // pattern and changes its size; a new idea changes the pattern. The skin generator draws the frames.
@@ -179,21 +187,22 @@ inline std::string chordName(int code)
     if (code < 1 || code > 12 * 7) return "";
     return std::string(kChordRoots[(code - 1) % 12]) + kChordKinds[(code - 1) / 12];
 }
-// The strip's look as one number: cells in use (1, 2 or 4), with eight bars which half shows, and the cell that is
-// playing (0 = none). The skin has one picture per value.
+// The strip's look as one number: cells in use (1, 2 or 4), with more than four bars which four show, and the cell
+// that is playing (0 = none). The skin has one picture per value.
+inline int chordPage(int bars, int playingBar) { return bars > kChordCells && playingBar >= kChordCells ? playingBar / kChordCells : 0; }
 inline int chordLook(int bars, int playingBar)
 {
-    // The looks, in the skin's order: 1, 2, 4 bars, bars 5 to 8, 3 bars, then bars 5, 5 to 6, 5 to 7; each with no
-    // cell lit and then each of its cells.
+    // The looks, in the skin's order: 1, 2, 4 bars, bars 5 to 8, 3 bars, then bars 5, 5 to 6, 5 to 7, bars 9 to 12 and
+    // 13 to 16; each with no cell lit and then each of its cells.
     static const int kBase[2][kChordCells] = {{0, 2, 15, 5}, {19, 21, 24, 10}};
-    const int page = bars > kChordCells && playingBar >= kChordCells ? 1 : 0;
-    const int cells = page ? bars - kChordCells : (bars < kChordCells ? bars : kChordCells);
+    const int page = chordPage(bars, playingBar);
+    const int left = bars - page * kChordCells, cells = left < kChordCells ? left : kChordCells;
     const int lit = playingBar < 0 ? 0 : 1 + playingBar % kChordCells;
-    return kBase[page][cells - 1] + (lit > cells ? 0 : lit);
+    return (page >= 2 ? 28 + 5 * (page - 2) : kBase[page][cells - 1]) + (lit > cells ? 0 : lit);
 }
-constexpr int kChordLooks = 28;
-constexpr int kLengths = 5;
-inline int lengthBars(int choice) { static const int kBars[kLengths] = {1, 2, 4, 6, 8}; return kBars[choice < 0 ? 0 : (choice >= kLengths ? kLengths - 1 : choice)]; }
+constexpr int kChordLooks = 38;
+constexpr int kLengths = 6;
+inline int lengthBars(int choice) { static const int kBars[kLengths] = {1, 2, 4, 6, 8, 16}; return kBars[choice < 0 ? 0 : (choice >= kLengths ? kLengths - 1 : choice)]; }
 // A loop of the host only takes the lengths that go into it a whole number of times: any other would start again
 // before the loop ends, and a recording of the loop would hold its first bars twice. loopBars 0: no loop, any length.
 inline bool lengthFits(int choice, int loopBars) { return loopBars <= 0 || loopBars % lengthBars(choice) == 0; }
@@ -211,7 +220,8 @@ inline int gridParamOffset(int track, int col, int nib)
 
 constexpr int kArtHues = 16, kArtShapes = 3;
 constexpr int kArtFrames = kArtHues * kArtShapes;
-constexpr int kNumSteppers = 3 * kTracks;
+constexpr int kNumSteppers = 3 * kTracks + 1;
+constexpr int kVoiceSets = kTracks + 1, kCounter = kTracks;   // who holds notes: the four tracks and the counter-melody
 constexpr int64_t kNoStep = INT64_MIN;
 constexpr double kNever = 1e300;
 constexpr uint32_t kAllTracks = (1u << kTracks) - 1u;
@@ -303,7 +313,7 @@ struct StyleShape { float gate[kTracks - 1], longNotes[kTracks - 1]; };
 // The tempi a style is at home in, in BPM, in the order of kStyles. Half and double time count too (tempoLook).
 constexpr int kStyleBpm[kNumStyles][2] = {
     {125, 140}, {118, 128}, {80, 100}, {165, 178}, {130, 150}, {100, 128}, {65, 90},
-    {95, 118}, {110, 160}, {60, 100}, {98, 116}, {88, 100}, {128, 136}, {132, 142}};
+    {95, 118}, {110, 160}, {60, 100}, {98, 116}, {88, 100}, {128, 136}, {132, 142}, {85, 115}};
 
 // How a tempo sits with a style: 0 it suits it, as it is or read in half or double time; 1 too slow, 2 too fast,
 // towards the nearest of those readings.
@@ -336,6 +346,7 @@ constexpr StyleShape kStyleShape[kNumStyles] = {
     {{ 70,  90, 50}, {20, 10, 15}},   // Reggaeton: a full bass, held chords
     {{ 55,  40, 50}, {15,  0, 15}},   // UK Garage: organ stabs
     {{ 40, 100, 50}, { 0, 10, 10}},   // Trance: a short bass under held chords, a plucked tune
+    {{ 90, 100, 70}, {35, 30, 35}},   // Chill: everything long
 };
 
 constexpr const char* kNameFirst[32] = {"Slow", "Fast", "Loud", "Soft", "Deep", "High", "Low", "Dark", "Warm", "Cool", "Wild", "Lazy", "Dry", "Wet", "Raw", "Fat",
@@ -451,15 +462,15 @@ public:
         addParam(mpc::choiceParam("roll_rate", "Drums Roll", {"1/16T", "1/32", "1/32T", "1/64"}, 1));
         addParam(mpc::boolParam("roll", "Drums Roll On", false));
         addParam(mpc::boolParam("roll_tap", "Drums Roll Key", false));
-        static const char* kSections[kNumSections] = {"Intro", "Verse", "Chorus", "Break"};
-        addParam(mpc::choiceParam("section", "Section", {kSections[0], kSections[1], kSections[2], kSections[3]}, kVerse));
-        for (int n = 0; n < kNumSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, n == kVerse ? 1 : 0, ""));
+        static const char* kSections[kNumSections] = {"Intro", "Verse", "Chorus", "Break", "Build", "Drop"};
+        addParam(mpc::choiceParam("section", "Section", {kSections[0], kSections[1], kSections[2], kSections[3], kSections[4], kSections[5]}, kVerse));
+        for (int n = 0; n < kFirstSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, n == kVerse ? 1 : 0, ""));
         for (int n = 0; n < kChordCells; ++n) addParam(mpc::intParam(("chord" + std::to_string(n + 1)).c_str(), ("Chord " + std::to_string(n + 1)).c_str(), 0, 16383, 0, ""));
         addParam(mpc::intParam("chord_look", "Chord Look", 0, kChordLooks - 1, 0, ""));
         addParam(mpc::boolParam("on_phrase", "On Phrase", false));
         addParam(mpc::boolParam("wait_key", "Wait Key", false));
         addParam(mpc::intParam("wait_look", "Wait Look", 0, 2, 1, ""));
-        addParam(mpc::intParam("bar_text", "Bar Now", 0, 63, 3, ""));
+        addParam(mpc::intParam("bar_text", "Bar Now", 0, 255, 3, ""));
         for (int t = 0; t < kTracks; ++t)
             for (int col = 0; col < kGridCols; ++col)
                 for (int nib = 0; nib < (t == kDrums ? kDrumNibs : kPitchNibs); ++nib)
@@ -469,7 +480,7 @@ public:
                     std::snprintf(name, sizeof name, "%s Grid %d%c", kTrackNames[t], col + 1, 'a' + nib);
                     addParam(mpc::intParam(id, name, 0, 15, 0, ""));
                 }
-        addParam(mpc::choiceParam("bars", "Length", {"1 bar", "2 bars", "4 bars", "6 bars", "8 bars"}, 2));
+        addParam(mpc::choiceParam("bars", "Length", {"1 bar", "2 bars", "4 bars", "6 bars", "8 bars", "16 bars"}, 2));
         perTrack("on_look", "On Look", [](const char* i, const char* n, int) { return mpc::intParam(i, n, 0, 3, 3, ""); });
         addParam(mpc::boolParam("slot_store", "Slot Store", false));
         addParam(mpc::intParam("slot_store_look", "Slot Store Look", 0, 1, 0, ""));
@@ -478,12 +489,26 @@ public:
         addParam(mpc::intParam("bpm_look", "BPM Look", 0, kNumStyles * 3 - 1, 0, ""));
         addParam(mpc::intParam("bpm_fits", "BPM Fits", 0, 999, 0, ""));
         addParam(mpc::intParam("bpm_off", "BPM Off", 0, 999, 0, ""));
+        addParam(mpc::boolParam("counter", "Counter On", false));
+        addParam(mpc::choiceParam("counter_ch", "Counter Channel", channels, kTracks + 1));   // 6: the one after Melody's
+        addParam(mpc::boolParam("counter_ch_up", "Counter Channel +", false));
+        addParam(mpc::boolParam("counter_ch_down", "Counter Channel -", false));
+        for (int col = 0; col < kGridCols; ++col)
+            for (int nib = 0; nib < kPitchNibs; ++nib)
+            {
+                char id[24], name[32];
+                std::snprintf(id, sizeof id, "cm_g%02d%c", col + 1, 'a' + nib);
+                std::snprintf(name, sizeof name, "Counter Grid %d%c", col + 1, 'a' + nib);
+                addParam(mpc::intParam(id, name, 0, 15, 0, ""));
+            }
+        for (int n = kFirstSections; n < kNumSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, 0, ""));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
             steppers_[3 * t + 1] = {kVoices + t,  kVoicesUp + t, kVoicesDown + t, t == kDrums ? kMinDrumPads : 1, t == kDrums ? kDrumPads : kMaxVoices};
             steppers_[3 * t + 2] = {kOctave + t,  kOctUp + t,    kOctDown + t,    -3, 3};
         }
+        steppers_[3 * kTracks] = {kCounterCh, kCounterChUp, kCounterChDown, 0, 15};
 
         // The one program: the defaults.
         auto program = []()
@@ -509,6 +534,7 @@ public:
             v[kHarmony] = 35.0f;
             v[kStatus] = 1.0f;
             v[kSend] = 1.0f;
+            v[kCounterCh] = (float)(kTracks + 1);
             v[kSection] = (float)kVerse;
             v[kSecLook + kVerse] = 1.0f;
             v[kWaitLook] = 1.0f;
@@ -528,6 +554,7 @@ public:
         publishFavs();
         for (auto& c : chordShown_) c.store(0);
         for (auto& track : gridShown_) for (auto& g : track) g.store(0);
+        for (auto& g : counterShown_) g.store(0);
         for (auto& l : lengthShown_) l.store(4 * kStepsPerBar);
 
         alsa_.open("Kwatuor");   // not in process(): this allocates and talks to the kernel
@@ -606,7 +633,8 @@ public:
         if (t.valid)
         {
             const double loop = t.cycleEndPpq - t.cycleStartPpq;
-            if (t.cycling && loop >= 3.999) loopBars_.store(mpc::clamp((int)std::floor(loop / 4.0 + 1e-6), 1, 9999), std::memory_order_relaxed);
+            // To the nearest bar: at a tempo whose beats are not a whole number of samples the host's loop comes out a hair short.
+            if (t.cycling && loop >= 3.9) loopBars_.store(mpc::clamp((int)std::lround(loop / 4.0), 1, 9999), std::memory_order_relaxed);
             else if (running) loopBars_.store(0, std::memory_order_relaxed);
         }
 
@@ -633,9 +661,9 @@ public:
         if (atOnce || !onKnown_) takeOn();
 
         // Note-offs that fall inside this block, and tracks that were switched off.
-        for (int tr = 0; tr < kTracks; ++tr)
+        for (int tr = 0; tr < kVoiceSets; ++tr)
         {
-            const bool off = !getBool(kSend) || (!onLive_[tr] && !(tr == kDrums && auditioned_));
+            const bool off = !getBool(kSend) || (tr == kCounter ? !onLive_[kMelody] || !getBool(kCounterOn) : !onLive_[tr] && !(tr == kDrums && auditioned_));
             for (Held& h : held_[tr])
             {
                 if (h.note < 0) continue;
@@ -772,8 +800,8 @@ public:
         }
         if (index == kBarText)
         {
-            const int code = mpc::clamp((int)std::lround(plainValue), 0, 63);
-            out = std::to_string(code / 8 + 1) + "/" + std::to_string(code % 8 + 1);
+            const int code = mpc::clamp((int)std::lround(plainValue), 0, 255);
+            out = std::to_string(code / 16 + 1) + "/" + std::to_string(code % 16 + 1);
             return true;
         }
         if (index == kPos)   // bar:beat:step, assuming 4/4; bars before the song start (a count-in) are negative
@@ -796,11 +824,12 @@ public:
         return false;
     }
 
-    // "TSR7": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
+    // "TSR8": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
     // then the Favs: how many values a snapshot has, how many Favs, and per Fav its idea, its values and its name.
     // After the Favs, the slots of MAIN: 'S', how many there are, which of them hold a state (one bit each), and those
     // states as a Fav's. A project saved before the slots existed ends with the Favs; an earlier version skips them.
-    // "TSR6" is the same with the length as it was then (1, 2, 4, 8 bars): it is read and brought over.
+    // "TSR7" is the same with a step map of eight bars: it is read, and the map repeats for the bars after them.
+    // "TSR6" is that with the length as it was then (1, 2, 4, 8 bars): it is read and brought over.
     // Anything else, earlier formats included, is ignored.
     void saveExtraState(std::vector<uint8_t>& out) override
     {
@@ -809,7 +838,7 @@ public:
         std::unique_ptr<LiveSlots> live(new LiveSlots);
         IdeaState s;
         { std::lock_guard<std::mutex> lock(shadowMutex_); s = shadow_; *h = shadowFavs_; *live = shadowSlots_; }
-        out.assign({'T', 'S', 'R', '7'});
+        out.assign({'T', 'S', 'R', '8'});
         auto put = [&out](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back((uint8_t)(v >> (8 * i))); };
         auto putIdea = [&](const IdeaState& st)
         {
@@ -836,9 +865,10 @@ public:
     }
     void loadExtraState(const uint8_t* data, size_t size) override
     {
-        const size_t ideaSize = 4 + kTracks * (4 * kSlots + 4 + kMaxSteps + 1), snapSize = ideaSize + 4 * kSnapValues + kNameSize;
-        const bool older = size >= 4 && std::memcmp(data, "TSR6", 4) == 0;
-        if (size < 4 + ideaSize || (!older && std::memcmp(data, "TSR7", 4) != 0)) return;
+        const bool older = size >= 4 && std::memcmp(data, "TSR6", 4) == 0, eight = older || (size >= 4 && std::memcmp(data, "TSR7", 4) == 0);
+        const int mapSteps = eight ? kEarlySteps : kMaxSteps;
+        const size_t ideaSize = 4 + kTracks * (4 * kSlots + 4 + mapSteps + 1), snapSize = ideaSize + 4 * kSnapValues + kNameSize;
+        if (size < 4 + ideaSize || (!eight && std::memcmp(data, "TSR8", 4) != 0)) return;
         const auto fromOld = [](float choice) { return (float)lengthWithin(1 << mpc::clamp((int)std::lround(choice), 0, 3)); };
         if (older) set(kLength, fromOld(get(kLengthOld)));
         auto get32 = [](const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); };
@@ -851,7 +881,8 @@ public:
                 for (int q = 0; q < kSlots; ++q, p += 4) st.ideas[t].seeds[q] = get32(p);
                 st.ideas[t].anchor = get32(p);
                 p += 4;
-                for (int i = 0; i < kMaxSteps; ++i) st.ideas[t].owner[i] = (uint8_t)(*p++ % kSlots);
+                for (int i = 0; i < mapSteps; ++i) st.ideas[t].owner[i] = (uint8_t)(*p++ % kSlots);
+                for (int i = mapSteps; i < kMaxSteps; ++i) st.ideas[t].owner[i] = st.ideas[t].owner[i - mapSteps];
                 st.art[t] = (uint8_t)(*p++ % kArtFrames);
             }
             return p;
@@ -1240,7 +1271,7 @@ private:
         {
             TrackKey now;
             now.settings = shared;
-            now.settings.type = t == kDrums ? (int)kLoop : mpc::clamp(getInt(kType + t), 0, kNumTypes - 1);
+            now.settings.type = t == kDrums || t == kMelody ? (int)kLoop : mpc::clamp(getInt(kType + t), 0, kNumTypes - 1);   // only Bass and Chords have a Mode
             now.settings.density = mpc::clamp(get(kDensity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.complexity = mpc::clamp(get(kComplexity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.gate = mpc::clamp(get(kGate + t), 5.0f, 100.0f) * 0.01f;
@@ -1255,11 +1286,14 @@ private:
             if (now.same(current_[t])) continue;
             if (!apply) { stale |= 1u << t; continue; }
             generateIdea(patterns_[t], scratch_, state_.ideas[t], now.settings, now.track);
+            if (t == kMelody) generateCounter(counter_, patterns_[t], now.settings, now.track, state_.ideas[t].anchor, counterPlan_);
             current_[t] = now;
             publishGrid(t);
             if (t == kChords) publishChords(now.settings);
             if (t == kDrums) sectionShown_.store(now.settings.section, std::memory_order_relaxed);
         }
+        const bool counterOn = getBool(kCounterOn);   // the Melody display shows the counter-melody only while it plays
+        if (counterOn != counterDrawn_) publishGrid(kMelody);
         return stale;
     }
 
@@ -1289,22 +1323,27 @@ private:
     {
         const Pattern& p = patterns_[t];
         const int length = mpc::clamp(p.length, kStepsPerBar, kMaxSteps);
-        uint16_t rows[kMaxSteps] = {};
+        const bool counter = t == kMelody && getBool(kCounterOn);   // the two voices share the rows: the display spans both
+        if (t == kMelody) counterDrawn_ = counter;
+        uint16_t rows[kMaxSteps] = {}, under[kMaxSteps] = {};
         int lo = 127, hi = 0;
         for (int i = 0; i < length; ++i) for (int v = 0; v < p.steps[i].count; ++v) { lo = std::min(lo, (int)p.steps[i].note[v]); hi = std::max(hi, (int)p.steps[i].note[v]); }
+        if (counter) for (int i = 0; i < length; ++i) if (counter_.steps[i].count) { lo = std::min(lo, (int)counter_.steps[i].note[0]); hi = std::max(hi, (int)counter_.steps[i].note[0]); }
         const int span = std::max(kPitchRows - 1, hi - lo);
-        for (int i = 0; i < length; ++i)
+        const auto draw = [&](const Step& st, int i, uint16_t* into)
         {
-            const Step& st = p.steps[i];
             for (int v = 0; v < st.count; ++v)
             {
-                if (t == kDrums) { rows[i] |= (uint16_t)(1u << mpc::clamp(st.note[v] - kDrumBaseNote, 0, kDrumPads - 1)); continue; }
+                if (t == kDrums) { into[i] |= (uint16_t)(1u << mpc::clamp(st.note[v] - kDrumBaseNote, 0, kDrumPads - 1)); continue; }
                 const uint16_t bit = (uint16_t)(1u << mpc::clamp(((int)st.note[v] - lo) * (kPitchRows - 1) / span, 0, kPitchRows - 1));
                 const int steps = mpc::clamp((int)std::floor(st.gate + 0.2f), 1, length);
-                for (int k = 0; k < steps; ++k) rows[(i + k) % length] |= bit;
+                for (int k = 0; k < steps; ++k) into[(i + k) % length] |= bit;
             }
-        }
+        };
+        for (int i = 0; i < length; ++i) draw(p.steps[i], i, rows);
+        if (counter) for (int i = 0; i < length; ++i) draw(counter_.steps[i], i, under);
         for (int i = 0; i < kMaxSteps; ++i) gridShown_[t][i].store(i < length ? rows[i] : (uint16_t)0, std::memory_order_relaxed);
+        if (t == kMelody) for (int i = 0; i < kMaxSteps; ++i) counterShown_[i].store(i < length ? (uint16_t)(under[i] & ~rows[i]) : (uint16_t)0, std::memory_order_relaxed);
         lengthShown_[t].store(length, std::memory_order_relaxed);
     }
 
@@ -1338,6 +1377,18 @@ private:
             for (int v = 0; v < st.count; ++v)
             {
                 strike(tr, channel, notes[v], (int)std::lround((float)st.vel[v] * level), left);   // every note has its own loudness
+            }
+        }
+        // The counter-melody goes with the Melody track: its On key, its Level, a channel of its own.
+        if (onLive_[kMelody] && getBool(kSend) && getBool(kCounterOn))
+        {
+            const Step& st = counter_.steps[wrap(k, counter_.length)];
+            if (st.count)
+            {
+                for (Held& h : held_[kCounter]) noteOff(h);
+                int left = (int)((double)st.gate * stepSamples) - (blockFrames - offset);
+                if (left < 1) left = 1;
+                strike(kCounter, mpc::clamp(getInt(kCounterCh), 0, 15), st.note[0], (int)std::lround((float)st.vel[0] * level), left);
             }
         }
     }
@@ -1577,16 +1628,19 @@ private:
                     const unsigned mask = gridShown_[t][bar * kStepsPerBar + col].load(std::memory_order_relaxed);
                     for (int nib = 0; nib < (t == kDrums ? kDrumNibs : kPitchNibs); ++nib)
                         show(kGrid + gridParamOffset(t, col, nib), (float)((mask >> (4 * nib)) & 15u), 0.5f);
+                    if (t != kMelody) continue;
+                    const unsigned under = counterShown_[bar * kStepsPerBar + col].load(std::memory_order_relaxed);
+                    for (int nib = 0; nib < kPitchNibs; ++nib) show(kCounterGrid + col * kPitchNibs + nib, (float)((under >> (4 * nib)) & 15u), 0.5f);
                 }
-                if (t == kDrums) show(kBarText, (float)(bar * 8 + length / kStepsPerBar - 1), 0.5f);
+                if (t == kDrums) show(kBarText, (float)(bar * 16 + length / kStepsPerBar - 1), 0.5f);
             }
             // The section keys: the one that plays, and the one that was chosen, blinking until it lands.
             const int playing = sectionShown_.load(std::memory_order_relaxed), chosen = mpc::clamp(getInt(kSection), 0, kNumSections - 1);
-            for (int n = 0; n < kNumSections; ++n) show(kSecLook + n, n == playing ? 1.0f : (n == chosen && blinkLit() ? 2.0f : 0.0f), 0.5f);
+            for (int n = 0; n < kNumSections; ++n) show(secLookParam(n), n == playing ? 1.0f : (n == chosen && blinkLit() ? 2.0f : 0.0f), 0.5f);
             // The chord strip: the bars of the pattern, and the one the song is in.
             const int bars = mpc::clamp(barsShown_.load(std::memory_order_relaxed), 1, kMaxBars);
             const int barNow = step >= 0 && step < kStepsPerBar ? (int)wrap((int64_t)posStep_.load(std::memory_order_relaxed), (int64_t)bars * kStepsPerBar) / kStepsPerBar : -1;
-            const int firstBar = bars > kChordCells && barNow >= kChordCells ? kChordCells : 0;
+            const int firstBar = chordPage(bars, barNow) * kChordCells;
             for (int n = 0; n < kChordCells; ++n) show(kChord + n, (float)chordShown_[firstBar + n].load(std::memory_order_relaxed), 0.5f);
             show(kChordLook, (float)chordLook(bars, barNow), 0.5f);
             // The position's text also carries the time-signature warning: when the signature changes, move the
@@ -1679,9 +1733,12 @@ private:
 
     Pattern  patterns_[kTracks];
     Pattern  scratch_;
+    Pattern  counter_;                              // the counter-melody of patterns_[kMelody] (generateCounter)
+    Plan     counterPlan_;                          // working memory for it
+    bool     counterDrawn_ = false;                 // whether the Melody display now holds it
     TrackKey current_[kTracks];
 
-    Held     held_[kTracks][kMaxVoices];
+    Held     held_[kVoiceSets][kMaxVoices];
     int64_t  lastStep_ = kNoStep;
     bool     wasRunning_ = false;
     bool     countIn_ = false;           // muted: the host is counting in
@@ -1695,6 +1752,7 @@ private:
     std::atomic<int>  chordShown_[kMaxBars];        // audio -> worker: the chord code of each bar (see kChord)
     std::atomic<int>  barsShown_{4};                // audio -> worker: the bars those chords cover
     std::atomic<uint16_t> gridShown_[kTracks][kMaxSteps];   // audio -> worker: each track's pattern as lit dots (publishGrid)
+    std::atomic<uint16_t> counterShown_[kMaxSteps];         // audio -> worker: the counter-melody in the Melody display, where the Melody itself shows nothing
     std::atomic<int>  lengthShown_[kTracks];        // audio -> worker: the steps those cover
     std::atomic<bool> sendTrouble_{false};    // worker -> UI: the MIDI readout says ERR
     unsigned troubleSeen_ = 0;                // worker: the port's trouble count last seen

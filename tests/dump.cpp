@@ -136,7 +136,7 @@ static void checkPattern(const Pattern& pat, const Settings& s, const TrackSetti
     if (hits == 0) fail("%s: empty: style %d seed %u role %d type %d dens %.1f", what, s.style, seed, role, s.type, s.density);
 }
 
-static const int kBarCounts[8] = {1, 2, 4, 8, 3, 6, 5, 7};   // what Length offers, and what a shorter sequence leaves of it
+static const int kBarCounts[9] = {1, 2, 4, 8, 3, 6, 5, 7, 16};   // what Length offers, and what a shorter sequence leaves of it
 int main(int argc, char** argv)
 {
     const bool show = argc > 1;
@@ -184,7 +184,7 @@ int main(int argc, char** argv)
                 for (int type = 0; type < kNumTypes; ++type)
                     for (int role = 0; role < kNumRoles; ++role)
                     {
-                        Settings s; s.style = s9; s.scale = scale; s.type = type; s.bars = kBarCounts[seed % 8]; s.tonic = seed % 12;
+                        Settings s; s.style = s9; s.scale = scale; s.type = type; s.bars = kBarCounts[seed % 9]; s.tonic = seed % 12;
                         s.density = (float)(seed % 11) / 10.0f; s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = (float)(seed % 5) / 4.0f;
                         s.harmonySeed = seed * 31; s.harmonyComplexity = s.complexity; s.longNotes = (float)(seed % 4) / 3.0f;
                         TrackSettings t; t.role = role; t.voices = 1 + (seed + role) % (role == kDrums ? 8 : 4); t.octave = (int)(seed % 7) - 3;
@@ -208,7 +208,7 @@ int main(int argc, char** argv)
             for (int role = 0; role < kNumRoles; ++role)
                 for (int type = 0; type < (role == kDrums ? 1 : (int)kNumTypes); ++type)
                 {
-                    Settings s; s.style = s9; s.scale = (int)((seed * 3 + (uint32_t)s9) % 20); s.type = type; s.bars = kBarCounts[seed % 8]; s.tonic = 0;
+                    Settings s; s.style = s9; s.scale = (int)((seed * 3 + (uint32_t)s9) % 20); s.type = type; s.bars = kBarCounts[seed % 9]; s.tonic = 0;
                     s.density = 0.3f + 0.05f * (float)(seed % 9); s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = 0.6f;
                     s.harmonySeed = seed * 53 + 7; s.harmonyComplexity = 0.1f * (float)(seed % 8); s.longNotes = 0.0f;
                     TrackSettings t; t.role = role; t.voices = role == kDrums ? 4 + (int)(seed % 5) : 1 + (int)(seed % 4); t.octave = 0;
@@ -367,7 +367,7 @@ int main(int argc, char** argv)
         for (uint32_t seed = 1; seed <= 120u; ++seed)
             for (int role = 0; role < kNumRoles; ++role)
             {
-                Settings s; s.style = s9; s.scale = (int)(seed % 20); s.bars = kBarCounts[seed % 8]; s.tonic = seed % 12;
+                Settings s; s.style = s9; s.scale = (int)(seed % 20); s.bars = kBarCounts[seed % 9]; s.tonic = seed % 12;
                 s.density = 0.2f + (float)(seed % 7) / 10.0f; s.complexity = (float)((seed * 7) % 11) / 10.0f; s.gate = 0.6f;
                 s.harmonySeed = seed * 31; s.harmonyComplexity = 0.35f; s.longNotes = (float)(seed % 4) / 6.0f;
                 TrackSettings t; t.role = role; t.voices = role == kDrums ? kDrumPads : 1 + (seed + role) % 3;
@@ -404,8 +404,40 @@ int main(int argc, char** argv)
                 if (role == kDrums && pads(p, 0, 1, false)) fail("Break: a kick or a snare outside a fill: style %d seed %u", s9, seed);
                 if ((role == kChords || role == kMelody) && !notes(p)) fail("Break: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
                 if (role == kChords || role == kMelody) { Settings c = s; if (role == kChords) c.type = kDrone; checkPattern(p, c, t, plan, "break", seed); }
+                s.section = kBuild; generateIdea(p, scratch, idea, s, t);
+                if (!notes(p)) fail("Build: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
+                for (int i = 0; i < p.length; ++i) for (int v = 0; v < p.steps[i].count; ++v) if (p.steps[i].vel[v] < 1 || p.steps[i].vel[v] > 127) fail("Build: a velocity out of range: style %d seed %u role %d", s9, seed, role);
+                if (role == kDrums)
+                {
+                    int rollEarly = 0, rollLate = 0, lateKicks = 0, lastRoll = 0, other = 0;
+                    for (int i = 0; i < p.length; ++i)
+                        for (int v = 0; v < p.steps[i].count; ++v)
+                        {
+                            const int pad = p.steps[i].note[v] - kDrumBaseNote;
+                            if (pad == 1) { (2 * i < p.length ? rollEarly : rollLate)++; if (4 * i >= 3 * p.length) ++lastRoll; }
+                            if (pad == 0 && 4 * i >= 3 * p.length) ++lateKicks;
+                            if (pad >= 4) ++other;
+                        }
+                    if (lateKicks) fail("Build: a kick in the last quarter: style %d seed %u", s9, seed);
+                    if (lastRoll != p.length / 4 || rollLate <= rollEarly) fail("Build: the roll does not grow into 1/16 notes: style %d seed %u", s9, seed);
+                    if (other) fail("Build: percussion plays: style %d seed %u", s9, seed);
+                    if (p.steps[p.length - 1].velocity <= p.steps[0].velocity) fail("Build: it does not get louder: style %d seed %u", s9, seed);
+                }
+                if (role != kDrums) { Settings c = s; c.climb = role == kMelody; if (role != kMelody) c.type = kDrone; TrackSettings tb = t; if (role == kChords && tb.voices < kMaxVoices) ++tb.voices; checkPattern(p, c, tb, plan, "build", seed); }
+                s.section = kDrop; generateIdea(p, scratch, idea, s, t);
+                if (role == kMelody && notes(p)) fail("Drop: Melody plays: style %d seed %u", s9, seed);
+                if (role != kMelody && !notes(p)) fail("Drop: %s is empty: style %d seed %u", kRoleNames[role], s9, seed);
+                for (int i = 0; i < p.length; ++i) for (int v = 0; v < p.steps[i].count; ++v) if (p.steps[i].vel[v] < 1 || p.steps[i].vel[v] > 127) fail("Drop: a velocity out of range: style %d seed %u role %d", s9, seed, role);
+                if (role == kChords)
+                {
+                    Settings c = s; c.type = kLoop; c.longNotes = 0.0f; c.section = kPlain;
+                    static Pattern open;
+                    generateIdea(open, scratch, idea, c, t);
+                    for (int i = 0; i < p.length; ++i)
+                        if ((p.steps[i].count > 0) != (open.steps[i].count > 0) || p.steps[i].gate > open.steps[i].gate + 1e-4f) { fail("Drop: the chords are not the idea's, cut short: style %d seed %u step %d", s9, seed, i); break; }
+                }
                 engineAllocs += allocs - before;
-                patterns += 4;
+                patterns += 6;
             }
     }
     if (engineAllocs) fail("the engine allocated %ld times", engineAllocs);

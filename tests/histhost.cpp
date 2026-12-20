@@ -302,6 +302,52 @@ int main(int, char** argv)
         run(200);
     }
 
+    // A project as it was saved when a pattern had eight bars at most: every idea's step map is 128 steps, not 256.
+    // The ideas are the current one, then each Fav's and each filled slot's (16 bytes of name, see saveExtraState).
+    const auto eightBarMaps = [](const std::string& now, size_t mark)
+    {
+        std::string out = now.substr(0, mark + 4);
+        size_t p = mark + 4;
+        const auto copy = [&](size_t n) { out.append(now, p, n); p += n; };
+        const auto idea = [&]() { copy(4); for (int t = 0; t < 4; ++t) { copy(36); copy(128); p += 128; copy(1); } };
+        idea();
+        const int values = (unsigned char)now[p], favs = (unsigned char)now[p + 1];
+        copy(2);
+        for (int i = 0; i < favs; ++i) { idea(); copy(4 * (size_t)values + 16); }
+        if (p + 3 <= now.size() && now[p] == 'S')
+        {
+            const int filled = (unsigned char)now[p + 2];
+            copy(3);
+            for (int n = 0; n < 8; ++n) if (filled >> n & 1) { idea(); copy(4 * (size_t)values + 16); }
+        }
+        const uint32_t size = (uint32_t)(out.size() - mark);
+        for (int i = 0; i < 4; ++i) out[mark - 4 + (size_t)i] = (char)(size >> (8 * i));
+        return out;
+    };
+    // A project of that time loads whole: saved again, it is the project it was, with the step maps repeated.
+    {
+        void* chunk = nullptr;
+        VstIntPtr size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
+        const std::string now((const char*)chunk, (size_t)size);
+        const size_t mark = now.find("TSR8");
+        check(mark != std::string::npos && now.size() - mark > 4000, "the project holds its ideas under the new mark");
+        if (mark != std::string::npos)
+        {
+            std::string old = eightBarMaps(now, mark);
+            old[mark + 3] = '7';
+            e->dispatcher(e, effSetChunk, 0, (VstIntPtr)old.size(), (void*)old.data(), 0);
+            run(300);
+            size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
+            const std::string back((const char*)chunk, (size_t)size);
+            const size_t mark2 = back.find("TSR8");
+            std::string again = mark2 == std::string::npos ? std::string() : eightBarMaps(back, mark2);
+            if (!again.empty()) again[mark2 + 3] = '7';
+            check(mark2 == mark && again.substr(mark) == old.substr(mark), "a project with eight-bar step maps loads with its idea, Favs and slots");
+            e->dispatcher(e, effSetChunk, 0, (VstIntPtr)now.size(), (void*)now.data(), 0);
+            run(200);
+        }
+    }
+
     // A project saved when Length was 1, 2, 4 or 8 bars keeps its length.
     {
         void* chunk = nullptr;
@@ -313,9 +359,10 @@ int main(int, char** argv)
             setp("Length Old", k ? 1.0f : 2.0f / 3.0f); setp("Length", 0.0f);
             size = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
             std::string old((const char*)chunk, (size_t)size);
-            const size_t mark = old.find("TSR7"), id = old.find(std::string("\x04") + "bars");
+            const size_t mark = old.find("TSR8"), id = old.find(std::string("\x04") + "bars");
             check(mark != std::string::npos && id != std::string::npos, "the project holds the new mark and the new Length");
             if (mark == std::string::npos || id == std::string::npos) break;
+            old = eightBarMaps(old, mark);
             old[mark + 3] = '6'; old[id + 1] = 'x';                    // as it was saved then: the old mark, no new Length
             e->dispatcher(e, effSetChunk, 0, (VstIntPtr)old.size(), (void*)old.data(), 0);
             run(300);
@@ -331,7 +378,7 @@ int main(int, char** argv)
         const float dens = norm("Bass Density"), drumGateFree = norm("Drums Density");
         setp("Fav Edit", 1.0f); press("F1 Remove"); setp("Fav Edit", 0.0f);   // room for one more Fav
         setp("Style", 0.0f);
-        setp("Style", 1.0f / 13.0f);   // House
+        setp("Style", 1.0f / 14.0f);   // House
         check(pct("Bass Gate") == 60 && pct("Chords Gate") == 100 && pct("Melody Long Notes") == 25, "House brings its Gate and Long Notes");
         setp("Bass Gate", 0.5f);
         press("Fav Add");
@@ -339,10 +386,10 @@ int main(int, char** argv)
         setp("Style", 0.0f);          // Techno
         check(pct("Bass Gate") == 35 && pct("Chords Gate") == 30 && pct("Chords Long Notes") == 0 && pct("Melody Long Notes") == 5, "Techno brings its Gate and Long Notes");
         check(norm("Bass Density") == dens && norm("Drums Density") == drumGateFree, "a style change leaves Density alone");
-        setp("Style", 6.0f / 13.0f);   // Reggae/Dub
+        setp("Style", 6.0f / 14.0f);   // Reggae/Dub
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "and so does the next style");
         press("F1 Recall"); run(400);
-        check(std::fabs(norm("Style") - 1.0f / 13.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
+        check(std::fabs(norm("Style") - 1.0f / 14.0f) < 0.01f && norm("Bass Gate") == kept, "a recalled Fav keeps its own Gate");
         press("Undo"); run(400);
         check(pct("Bass Gate") == 85 && pct("Chords Gate") == 25, "Undo of the recall brings back the knobs as they were");
     }
@@ -352,14 +399,14 @@ int main(int, char** argv)
         const auto stop = [] { ti.flags = kVstTempoValid | kVstPpqPosValid; run(250); };
         const auto blank = [&text](const char* n) { const std::string t = text(n); return t.empty() || t == " "; };
         stop();
-        check(shows("Section", 3) == 1 && shows("Look Verse", 2) == 1 && shows("Look Chorus", 2) == 0, "Verse is the section by default, and its key is lit");
-        setp("Section", 1.0f); run(250);
+        check(shows("Section", 5) == 1 && shows("Look Verse", 2) == 1 && shows("Look Chorus", 2) == 0, "Verse is the section by default, and its key is lit");
+        setp("Section", 0.6f); run(250);
         check(shows("Look Break", 2) == 1 && shows("Look Verse", 2) == 0, "stopped, a chosen section is taken at once");
-        setp("Section", 1.0f / 3.0f); run(250);
+        setp("Section", 0.2f); run(250);
         setp("On Bar", 1.0f);
         ppq = std::ceil(ppq / 4.0) * 4.0 + 0.25;                       // just past a bar line
         playBlocks(20);
-        e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
+        e->setParameter(e, ix.at("Section"), 0.4f);
         playBlocks(20);
         {
             bool lit = false, dark = false, stays = true;
@@ -369,19 +416,19 @@ int main(int, char** argv)
         playBlocks(700);                                               // a bar and a little
         check(shows("Look Chorus", 2) == 1 && shows("Look Verse", 2) == 0, "it is taken on the bar line");
         stop();
-        setp("Length", 0.5f); setp("Harmony", 0.35f); run(250);
+        setp("Length", 0.4f); setp("Harmony", 0.35f); run(250);
         check(!blank("Chord 1") && !blank("Chord 2") && !blank("Chord 3") && !blank("Chord 4"), "four bars show four chords");
-        check(shows("Chord Look", 27) == 5, "stopped, no cell of the chord strip is lit");
+        check(shows("Chord Look", 37) == 5, "stopped, no cell of the chord strip is lit");
         setp("Harmony", 0.0f); run(250);
         check(text("Chord 1") == text("Chord 2") && text("Chord 1") == text("Chord 4") && text("Chord 1").find(' ') == std::string::npos, "with Harmony at 0 every bar shows the same single chord");
         setp("Length", 0.0f); run(250);
-        check(!blank("Chord 1") && blank("Chord 2") && blank("Chord 4") && shows("Chord Look", 27) == 0, "one bar shows one chord");
-        setp("Length", 1.0f); setp("Harmony", 0.6f);
+        check(!blank("Chord 1") && blank("Chord 2") && blank("Chord 4") && shows("Chord Look", 37) == 0, "one bar shows one chord");
+        setp("Length", 0.8f); setp("Harmony", 0.6f);
         ppq = 16.25; playBlocks(30);                                   // bar 5 of 8
         const std::string fifth = text("Chord 1");
-        check(shows("Chord Look", 27) == 11, "with eight bars the strip shows the half that plays, and the bar that plays is lit");
+        check(shows("Chord Look", 37) == 11, "with eight bars the strip shows the half that plays, and the bar that plays is lit");
         ppq = 0.25; playBlocks(30);
-        check(shows("Chord Look", 27) == 6, "and the first half again from the top");
+        check(shows("Chord Look", 37) == 6, "and the first half again from the top");
         (void)fifth;
         // A sequence of six bars that loops: Length 8 gives six.
         ti.cycleStartPos = 0.0; ti.cycleEndPos = 24.0;
@@ -393,7 +440,7 @@ int main(int, char** argv)
         }
         usleep(120000);
         check(text("Bar Now") == "6/6", "a six-bar loop holds Length 8 to six bars");
-        check(shows("Chord Look", 27) == 23 && !blank("Chord 2") && blank("Chord 3"), "and the strip shows bars 5 and 6 only, the sixth lit");
+        check(shows("Chord Look", 37) == 23 && !blank("Chord 2") && blank("Chord 3"), "and the strip shows bars 5 and 6 only, the sixth lit");
         check(text("Length") == "6 bars", "and Length steps back to six, the longest that goes into the loop");
         // Only lengths that go into the loop a whole number of times: the others are stepped over, the way Length was moved.
         const auto loopOf = [&ppq](int loopBars)
@@ -406,20 +453,20 @@ int main(int, char** argv)
             }
             usleep(120000);
         };
-        setp("Length", 0.5f); usleep(120000);
+        setp("Length", 0.4f); usleep(120000);
         check(text("Length") == "2 bars", "in a six-bar loop, down from 6 steps over 4 to 2");
-        setp("Length", 0.5f); usleep(120000);
+        setp("Length", 0.4f); usleep(120000);
         check(text("Length") == "6 bars", "and up from 2 steps over 4 to 6");
         loopOf(12);
-        setp("Length", 1.0f); usleep(120000);
+        setp("Length", 0.8f); usleep(120000);
         check(text("Length") == "6 bars", "in a twelve-bar loop 8 does not go: Length comes back to 6");
-        setp("Length", 0.5f); usleep(120000);
+        setp("Length", 0.4f); usleep(120000);
         check(text("Length") == "4 bars", "and 4 does");
         loopOf(16);
-        setp("Length", 0.75f); usleep(120000);
+        setp("Length", 0.6f); usleep(120000);
         check(text("Length") == "8 bars", "in a sixteen-bar loop, up from 4 steps over 6 to 8");
         // The loop's length dialled from 4 to 8 passes 5, 6 and 7: Length comes back to where it was put.
-        setp("Length", 0.5f); usleep(120000);
+        setp("Length", 0.4f); usleep(120000);
         loopOf(4);
         check(text("Length") == "4 bars", "four bars in a four-bar loop");
         loopOf(5);
@@ -430,19 +477,41 @@ int main(int, char** argv)
         check(text("Length") == "1 bar", "seven bars, one again");
         loopOf(8);
         check(text("Length") == "4 bars", "and at eight Length is back on the four it was put on");
+        // A loop the host reports a hair short of its bars (a tempo whose beats are not whole samples) counts as those bars.
+        loopOf(4); ti.cycleEndPos = 15.9993;
+        for (int i = 0; i < 40; ++i)
+        {
+            ti.flags = kVstTempoValid | kVstPpqPosValid | kVstTransportPlaying | kVstTransportCycleActive | kVstCyclePosValid;
+            ti.ppqPos = ppq; e->processReplacing(e, nullptr, outs, 128); ppq += 128 * 120.0 / (60.0 * 44100.0);
+        }
+        usleep(120000);
+        check(text("Length") == "4 bars", "a four-bar loop reported a hair short still takes four bars");
         loopOf(6);
-        setp("Length", 0.75f); usleep(120000);
+        setp("Length", 0.6f); usleep(120000);
         check(text("Length") == "6 bars", "back in a six-bar loop, 6 can be chosen");
         ti.cycleEndPos = 0.0; playBlocks(700);
         check(text("Length") == "6 bars" && text("Bar Now").find("/6") != std::string::npos, "without a loop Length stays where it was put");
-        setp("Length", 1.0f); playBlocks(700);
+        setp("Length", 0.8f); playBlocks(700);
         check(text("Bar Now").find("/8") != std::string::npos, "and eight bars can be chosen again");
+        // Sixteen bars: the strip shows four bars at a time, and a loop of eight bars does not take them.
+        setp("Length", 1.0f); playBlocks(700);
+        check(text("Length") == "16 bars" && text("Bar Now").find("/16") != std::string::npos, "sixteen bars can be chosen");
+        ppq = 36.25; playBlocks(30);                                   // bar 10 of 16
+        check(text("Bar Now") == "10/16" && shows("Chord Look", 37) == 30 && !blank("Chord 4"), "in bar 10 the strip shows bars 9 to 12, the second lit");
+        ppq = 60.25; playBlocks(30);                                   // bar 16
+        check(text("Bar Now") == "16/16" && shows("Chord Look", 37) == 37, "in bar 16 it shows bars 13 to 16, the last lit");
+        loopOf(8);
+        check(text("Length") == "8 bars", "a loop of eight bars holds Length 16 to eight");
+        loopOf(32);
+        check(text("Length") == "16 bars", "and a loop of thirty-two takes it again");
+        ti.cycleEndPos = 0.0; playBlocks(700);
+        setp("Length", 0.8f); playBlocks(700);
         stop();
-        setp("Length", 0.5f); setp("Harmony", 0.35f);
-        setp("Section", 1.0f); run(250);
+        setp("Length", 0.4f); setp("Harmony", 0.35f);
+        setp("Section", 0.6f); run(250);
         press("F1 Recall"); run(400);
-        check(shows("Section", 3) == 3, "a recalled Fav leaves the section where it is");
-        setp("Section", 1.0f / 3.0f);
+        check(shows("Section", 5) == 3, "a recalled Fav leaves the section where it is");
+        setp("Section", 0.2f);
     }
 
     // ---- The wait key and the note displays ----
@@ -459,10 +528,10 @@ int main(int, char** argv)
         press("Wait Key"); run(200);
         check(shows("Wait Look", 2) == 1 && norm("On Bar") > 0.5f && norm("On Phrase") < 0.5f, "then back to On bar");
         // On phrase: four bars, a section chosen in bar 1 is still waiting in bar 2 and has landed in bar 5.
-        setp("Length", 0.5f); setp("Section", 1.0f / 3.0f); run(250);
+        setp("Length", 0.4f); setp("Section", 0.2f); run(250);
         press("Wait Key"); run(200);
         ppq = 16.25; playBlocks(20);
-        e->setParameter(e, ix.at("Section"), 2.0f / 3.0f);
+        e->setParameter(e, ix.at("Section"), 0.4f);
         playBlocks(700);                                               // into bar 2
         check(shows("Look Chorus", 2) != 1 && shows("Look Verse", 2) == 1, "with On phrase a section does not land on the next bar line");
         playBlocks(2200);                                              // past bar 4
@@ -505,7 +574,7 @@ int main(int, char** argv)
         playBlocks(1800);                                              // past bar 8
         check(shows("Bass On Look", 3) == 0, "and stops after four bars");
         stop();
-        setp("Length", 0.25f); run(250);                               // two bars
+        setp("Length", 0.2f); run(250);                               // two bars
         ppq = 16.25; playBlocks(20);
         e->setParameter(e, ix.at("Bass On"), 1.0f);
         playBlocks(700);                                               // into bar 2
@@ -513,7 +582,7 @@ int main(int, char** argv)
         playBlocks(700);                                               // into bar 3
         check(shows("Bass On Look", 3) == 3, "and comes in after two bars");
         stop();
-        setp("Length", 0.5f); run(250);
+        setp("Length", 0.4f); run(250);
         ppq = 16.25; playBlocks(20);
         press("Wait Key"); run(200);                                   // Now
         e->setParameter(e, ix.at("Bass On"), 0.0f);
@@ -528,16 +597,16 @@ int main(int, char** argv)
         // ---- The tempo window: the host tempo, and whether it suits the style (BPM Look: style * 3 + 0 fits, 1 slow, 2 fast) ----
         {
             const float styleWas = norm("Style");
-            setp("Style", 2.0f / 13.0f); ti.tempo = 90; run(250);         // Hip-hop, 80 to 100
-            check(shows("BPM Look", 41) == 6 && text("BPM Fits") == "90" && text("BPM Off") == " ", "a tempo inside the style's range reads as fitting");
+            setp("Style", 2.0f / 14.0f); ti.tempo = 90; run(250);         // Hip-hop, 80 to 100
+            check(shows("BPM Look", 44) == 6 && text("BPM Fits") == "90" && text("BPM Off") == " ", "a tempo inside the style's range reads as fitting");
             ti.tempo = 110; run(250);
-            check(shows("BPM Look", 41) == 8 && text("BPM Off") == "110" && text("BPM Fits") == " ", "above the range it reads as too fast");
+            check(shows("BPM Look", 44) == 8 && text("BPM Off") == "110" && text("BPM Fits") == " ", "above the range it reads as too fast");
             ti.tempo = 72; run(250);
-            check(shows("BPM Look", 41) == 7 && text("BPM Off") == "72", "below the range it reads as too slow");
-            setp("Style", 3.0f / 13.0f); ti.tempo = 87; run(250);         // Drum+Bass, 165 to 178
-            check(shows("BPM Look", 41) == 9 && text("BPM Fits") == "87", "half time counts as fitting");
-            setp("Style", 6.0f / 13.0f); ti.tempo = 150; run(250);        // Reggae/Dub, 65 to 90
-            check(shows("BPM Look", 41) == 18 && text("BPM Fits") == "150", "and so does double time");
+            check(shows("BPM Look", 44) == 7 && text("BPM Off") == "72", "below the range it reads as too slow");
+            setp("Style", 3.0f / 14.0f); ti.tempo = 87; run(250);         // Drum+Bass, 165 to 178
+            check(shows("BPM Look", 44) == 9 && text("BPM Fits") == "87", "half time counts as fitting");
+            setp("Style", 6.0f / 14.0f); ti.tempo = 150; run(250);        // Reggae/Dub, 65 to 90
+            check(shows("BPM Look", 44) == 18 && text("BPM Fits") == "150", "and so does double time");
             ti.tempo = 120; setp("Style", styleWas); run(250);
         }
         // ---- The slots A to F: Store then a slot keeps the state there, a slot alone brings its state back ----
@@ -596,11 +665,44 @@ int main(int, char** argv)
             check(looks() == "102", "it is taken on the bar line");
             stop();
         }
-        setp("Section", 2.0f / 3.0f); run(300);
+        setp("Section", 0.4f); run(300);
         check(grid("Drums") > 0 && grid("Bass") > 0 && grid("Chords") > 0 && grid("Melody") > 0, "the note displays show notes on all four tracks");
-        setp("Section", 1.0f); run(300);                               // Break: no bass, no kick
+        setp("Section", 0.6f); run(300);                               // Break: no bass, no kick
         check(grid("Bass") == 0 && grid("Chords") > 0, "in a Break the Bass display is empty");
-        setp("Section", 1.0f / 3.0f); run(300);
+        setp("Section", 1.0f); run(300);                               // Drop: no tune
+        check(shows("Section", 5) == 5 && shows("Look Drop", 2) == 1 && shows("Look Break", 2) == 0, "Drop is the last section, and its key is lit");
+        check(grid("Melody") == 0 && grid("Drums") > 0 && grid("Bass") > 0 && grid("Chords") > 0, "in a Drop the Melody display is empty and the others are not");
+        setp("Section", 0.8f); run(300);                               // Build
+        check(shows("Look Build", 2) == 1 && shows("Look Drop", 2) == 0, "Build lights its own key");
+        check(grid("Drums") > 0 && grid("Bass") > 0 && grid("Chords") > 0 && grid("Melody") > 0, "in a Build all four tracks play");
+        setp("Section", 0.2f); run(300);
+        // ---- The counter-melody: a second voice of Melody, shown in its display while it is on ----
+        {
+            const auto under = [&] { int n = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) { char name[32]; std::snprintf(name, sizeof name, "Counter Grid %d%c", col, nib); n += shows(name, 15); } return n; };
+            const auto bits = [&](const char* what, int col, char nib) { char name[32]; std::snprintf(name, sizeof name, "%s Grid %d%c", what, col, nib); return shows(name, 15); };
+            check(norm("Counter On") < 0.5f && under() == 0, "the counter-melody starts off, and the Melody display shows none");
+            check(text("Counter Channel") == "6", "it is sent on channel 6 unless told otherwise");
+            setp("Counter On", 1.0f); run(300);
+            check(under() > 0, "switched on, its notes show in the Melody display");
+            bool clash = false;
+            for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) clash = clash || (bits("Melody", col, nib) & bits("Counter", col, nib));
+            check(!clash && grid("Melody") > 0, "never on a dot the Melody lights");
+            press("Counter Channel +");
+            check(text("Counter Channel") == "7" && norm("Counter Channel +") < 0.5f, "its + key moves the channel and goes out again");
+            press("Counter Channel -");
+            check(text("Counter Channel") == "6", "and its - key moves it back");
+            setp("Section", 0.0f); run(300);                           // Intro: no tune
+            check(grid("Melody") == 0 && under() == 0, "where the Melody is silent, so is its counter-melody");
+            setp("Section", 0.2f); run(300);
+            setp("Counter On", 0.0f); run(300);
+            check(under() == 0 && grid("Melody") > 0, "switched off, they go and the Melody stays");
+            // Mode is for Bass and Chords: a Melody saved as Drone plays as a loop.
+            const auto all = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Melody", col, nib)); return v; };
+            const std::string loop = all();
+            setp("Melody Mode", 1.0f); run(300);
+            check(all() == loop, "Mode set to Drone changes nothing on Melody");
+            setp("Melody Mode", 0.0f); run(300);
+        }
     }
 
     e->dispatcher(e, effMainsChanged, 0, 0, nullptr, 0);
