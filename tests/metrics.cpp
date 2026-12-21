@@ -411,6 +411,69 @@ int main(int argc, char** argv)
         std::printf("    notes a variation of the tune changes   %5.1f %%  (< 60)         %s\n", pct(changed, notes), verdict(pct(changed, notes) < 60.0));
     }
 
+    // The strum: 60 chord ideas per style and section, 4 bars, with the plugin's default knobs.
+    {
+        static Pattern chords, scratch;
+        static Strum strum, more, again;
+        static Plan plan;
+        long strokes = 0, notes = 0, offChord = 0, order = 0, upBig = 0, thin = 0, bars = 0, emptyBars = 0, silentWrong = 0, lost = 0, differs = 0, overlong = 0, ups = 0;
+        for (int style = 0; style < kNumStyles; ++style)
+            for (int section = 0; section <= kPlain; ++section)
+                for (int n = 0; n < 60; ++n)
+                {
+                    Settings s = settingsFor(style, n % 2, 4, 0.35f, 0.25f, 300000u + (uint32_t)n);
+                    s.density = 0.5f; s.section = section;
+                    TrackSettings t; t.role = kChords; t.voices = 3;
+                    Idea idea; resetIdea(idea, 991u + (uint32_t)(n * 17 + style));
+                    generateIdea(chords, scratch, idea, s, t);
+                    generateStrum(strum, chords, s, t, idea.anchor, plan);
+                    generateStrum(again, chords, s, t, idea.anchor, plan);
+                    Settings dense = s; dense.density = 0.9f;
+                    generateStrum(more, chords, dense, t, idea.anchor, plan);
+                    Harmony h; harmony(s, h);
+                    int chordNotes = 0;
+                    for (int i = 0; i < chords.length; ++i) chordNotes += chords.steps[i].count > 0;
+                    int next = -1;
+                    for (int i = 0; i < strum.length; ++i) if (strum.steps[i].count) { next = i + strum.length; break; }
+                    for (int i = strum.length - 1; i >= 0; --i) if (strum.steps[i].count) { overlong += strum.steps[i].gate > (float)(next - i); next = i; }
+                    for (int bar = 0; bar < strum.length / 16; ++bar)
+                    {
+                        int inBar = 0;
+                        for (int pos = 0; pos < 16; ++pos)
+                        {
+                            const int i = bar * 16 + pos;
+                            const Stroke& st = strum.steps[i];
+                            differs += std::memcmp(&st, &again.steps[i], sizeof st) != 0;
+                            lost += st.count && !more.steps[i].count;
+                            if (!st.count) continue;
+                            ++inBar; ++strokes; notes += st.count; ups += st.up;
+                            upBig += st.up && st.count > kStrumUpNotes;
+                            thin += st.count < 3;
+                            for (int k = 0; k < st.count; ++k)
+                            {
+                                bool tone = false;
+                                for (int c = 0; c < 4; ++c) tone = tone || h.pcs[i][c] == st.note[k] % 12;
+                                offChord += !tone;
+                                if (k) order += st.up ? st.note[k] >= st.note[k - 1] : st.note[k] <= st.note[k - 1];
+                            }
+                        }
+                        if (chordNotes) { ++bars; emptyBars += inBar == 0; } else silentWrong += inBar;
+                    }
+                }
+        std::printf("\nstrum: %ld strokes, %ld notes over %ld bars\n", strokes, notes, bars);
+        std::printf("    notes that are chord tones              %5.1f %%  (= 100)        %s\n", pct(notes - offChord, notes), verdict(offChord == 0));
+        std::printf("    notes out of order in their stroke      %5ld     (= 0)          %s\n", order, verdict(order == 0));
+        std::printf("    up strokes of more than three notes     %5ld     (= 0)          %s\n", upBig, verdict(upBig == 0));
+        std::printf("    strokes of fewer than three notes       %5ld     (= 0)          %s\n", thin, verdict(thin == 0));
+        std::printf("    strokes that outlast the next           %5ld     (= 0)          %s\n", overlong, verdict(overlong == 0));
+        std::printf("    bars of the chords it leaves empty      %5ld     (= 0)          %s\n", emptyBars, verdict(emptyBars == 0));
+        std::printf("    strokes while the chords are silent     %5ld     (= 0)          %s\n", silentWrong, verdict(silentWrong == 0));
+        std::printf("    strokes that more Density takes away    %5ld     (= 0)          %s\n", lost, verdict(lost == 0));
+        std::printf("    steps that differ on a second run       %5ld     (= 0)          %s\n", differs, verdict(differs == 0));
+        std::printf("    strokes per bar                         %5.2f    (1..10)        %s\n", (double)strokes / (double)bars, verdict(strokes >= bars && strokes <= 10 * bars));
+        std::printf("    up strokes                              %5.1f %%  (10..60)       %s\n", pct(ups, strokes), verdict(pct(ups, strokes) >= 10.0 && pct(ups, strokes) <= 60.0));
+    }
+
     // Sixteen bars: four phrases (statement, answer, contrast, return), 100 ideas per style, default knobs.
     {
         static Pattern pat16[kTracks], scratch;

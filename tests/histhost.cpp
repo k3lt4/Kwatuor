@@ -696,12 +696,34 @@ int main(int, char** argv)
             setp("Section", 0.2f); run(300);
             setp("Counter On", 0.0f); run(300);
             check(under() == 0 && grid("Melody") > 0, "switched off, they go and the Melody stays");
-            // Mode is for Bass and Chords: a Melody saved as Drone plays as a loop.
+            // Mode is for Bass only: a Melody or Chords saved as Drone plays as a loop.
             const auto all = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Melody", col, nib)); return v; };
             const std::string loop = all();
             setp("Melody Mode", 1.0f); run(300);
             check(all() == loop, "Mode set to Drone changes nothing on Melody");
             setp("Melody Mode", 0.0f); run(300);
+            const auto chordDots = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Chords", col, nib)); return v; };
+            const std::string chordLoop = chordDots();
+            setp("Chords Mode", 1.0f); run(300);
+            check(chordDots() == chordLoop, "nor on Chords");
+            setp("Chords Mode", 0.0f); run(300);
+            const std::string bassLoop = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Bass", col, nib)); return v; }();
+            setp("Bass Mode", 1.0f); run(300);
+            const std::string bassDrone = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Bass", col, nib)); return v; }();
+            check(bassDrone != bassLoop, "and it still changes Bass");
+            setp("Bass Mode", 0.0f); run(300);
+        }
+        // ---- The strum: a second voice of Chords, on a channel of its own ----
+        {
+            check(norm("Strum On") < 0.5f && text("Strum Channel") == "7", "the strum starts off, on channel 7");
+            const int before = grid("Chords");
+            setp("Strum On", 1.0f); run(300);
+            check(grid("Chords") == before, "switched on, it leaves the Chords display as it is");
+            press("Strum Channel +");
+            check(text("Strum Channel") == "8" && norm("Strum Channel +") < 0.5f, "its + key moves the channel and goes out again");
+            press("Strum Channel -");
+            check(text("Strum Channel") == "7", "and its - key moves it back");
+            setp("Strum On", 0.0f); run(300);
         }
     }
 

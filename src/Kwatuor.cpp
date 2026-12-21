@@ -100,7 +100,7 @@ enum ParamIndex
     kLong = kGate + kTracks,            // x4 %: chance a note is a long one (unused by Drums)
     kVoices = kLong + kTracks,          // x4 int: drum sounds in play 4..8 (Drums), stacked notes 1..4 (the others)
     kOctave = kVoices + kTracks,        // x4 int -3..3 (unused by Drums)
-    kType = kOctave + kTracks,          // x4 choice: Loop, Drone (unused by Drums)
+    kType = kOctave + kTracks,          // x4 choice: Loop, Drone (read for Bass only)
     kStatus = kType + kTracks,          // display, the MIDI lens: 0 the ALSA port did not open, 1 sending, 2 switched off (kSend)
     kPos,                               // display: host song position in 1/16 steps, shown as bar.beat.step
     kClock,                             // display: the bar clock. 0 stopped; 1..16 step in the bar; 17..32 the same while a new idea waits; 33..48 count-in
@@ -166,7 +166,11 @@ enum ParamIndex
     kCounterChDown,
     kCounterGrid,                       // x64 display: the counter-melody's notes in the Melody display, laid out as the Melody's own (kGrid)
     kSecLookMore = kCounterGrid + kGridCols * kPitchNibs,   // x2 display: kSecLook for Build and Drop
-    kNumParams = kSecLookMore + kNumSections - kFirstSections
+    kStrumOn = kSecLookMore + kNumSections - kFirstSections,   // switch: the Chords track also plays its strum, on a channel of its own. Saved, not in a Fav
+    kStrumCh,                           // choice: 1..16, the channel the strum is sent on
+    kStrumChUp,                         // stepper keys for it
+    kStrumChDown,
+    kNumParams
 };
 inline int secLookParam(int section) { return section < kFirstSections ? kSecLook + section : kSecLookMore + section - kFirstSections; }
 
@@ -220,7 +224,7 @@ inline int gridParamOffset(int track, int col, int nib)
 
 constexpr int kArtHues = 16, kArtShapes = 3;
 constexpr int kArtFrames = kArtHues * kArtShapes;
-constexpr int kNumSteppers = 3 * kTracks + 1;
+constexpr int kNumSteppers = 3 * kTracks + 2;
 constexpr int kVoiceSets = kTracks + 1, kCounter = kTracks;   // who holds notes: the four tracks and the counter-melody
 constexpr int64_t kNoStep = INT64_MIN;
 constexpr double kNever = 1e300;
@@ -231,6 +235,14 @@ struct Held
 {
     int note = -1, channel = 0;
     int left = 0;   // samples until the note-off
+};
+
+// A note that is sent a little later: the strings of a strum after the first.
+struct Later
+{
+    int note = -1, channel = 0, velocity = 0;
+    int wait = 0;   // samples from the start of the next block until the note-on
+    int left = 0;   // samples the note then lasts
 };
 
 // Everything a track's pattern depends on. Compared every block to know when to regenerate.
@@ -502,6 +514,10 @@ public:
                 addParam(mpc::intParam(id, name, 0, 15, 0, ""));
             }
         for (int n = kFirstSections; n < kNumSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, 0, ""));
+        addParam(mpc::boolParam("strum", "Strum On", false));
+        addParam(mpc::choiceParam("strum_ch", "Strum Channel", channels, kTracks + 2));   // 7: the one after the counter-melody's
+        addParam(mpc::boolParam("strum_ch_up", "Strum Channel +", false));
+        addParam(mpc::boolParam("strum_ch_down", "Strum Channel -", false));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -509,6 +525,7 @@ public:
             steppers_[3 * t + 2] = {kOctave + t,  kOctUp + t,    kOctDown + t,    -3, 3};
         }
         steppers_[3 * kTracks] = {kCounterCh, kCounterChUp, kCounterChDown, 0, 15};
+        steppers_[3 * kTracks + 1] = {kStrumCh, kStrumChUp, kStrumChDown, 0, 15};
 
         // The one program: the defaults.
         auto program = []()
@@ -535,6 +552,7 @@ public:
             v[kStatus] = 1.0f;
             v[kSend] = 1.0f;
             v[kCounterCh] = (float)(kTracks + 1);
+            v[kStrumCh] = (float)(kTracks + 2);
             v[kSection] = (float)kVerse;
             v[kSecLook + kVerse] = 1.0f;
             v[kWaitLook] = 1.0f;
@@ -669,6 +687,24 @@ public:
                 if (h.note < 0) continue;
                 if (off || h.left <= n) noteOff(h);
                 else h.left -= n;
+            }
+        }
+
+        // The strum: the same for its notes, and the notes of a stroke whose turn comes in this block.
+        {
+            const bool off = !getBool(kSend) || !onLive_[kChords] || !getBool(kStrumOn);
+            for (Held& h : strumHeld_)
+            {
+                if (h.note < 0) continue;
+                if (off || h.left <= n) noteOff(h);
+                else h.left -= n;
+            }
+            for (Later& l : strumLater_)
+            {
+                if (l.note < 0) continue;
+                if (off) l.note = -1;
+                else if (l.wait < n) { strumStrike(l.channel, l.note, l.velocity, l.left); l.note = -1; }
+                else l.wait -= n;
             }
         }
 
@@ -1271,7 +1307,7 @@ private:
         {
             TrackKey now;
             now.settings = shared;
-            now.settings.type = t == kDrums || t == kMelody ? (int)kLoop : mpc::clamp(getInt(kType + t), 0, kNumTypes - 1);   // only Bass and Chords have a Mode
+            now.settings.type = t == kBass ? mpc::clamp(getInt(kType + t), 0, kNumTypes - 1) : (int)kLoop;   // only Bass has a Mode: a project that saved another track as Drone plays it as a loop
             now.settings.density = mpc::clamp(get(kDensity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.complexity = mpc::clamp(get(kComplexity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.gate = mpc::clamp(get(kGate + t), 5.0f, 100.0f) * 0.01f;
@@ -1287,6 +1323,7 @@ private:
             if (!apply) { stale |= 1u << t; continue; }
             generateIdea(patterns_[t], scratch_, state_.ideas[t], now.settings, now.track);
             if (t == kMelody) generateCounter(counter_, patterns_[t], now.settings, now.track, state_.ideas[t].anchor, counterPlan_);
+            if (t == kChords) generateStrum(strum_, patterns_[t], now.settings, now.track, state_.ideas[t].anchor, counterPlan_);
             current_[t] = now;
             publishGrid(t);
             if (t == kChords) publishChords(now.settings);
@@ -1391,6 +1428,39 @@ private:
                 strike(kCounter, mpc::clamp(getInt(kCounterCh), 0, 15), st.note[0], (int)std::lround((float)st.vel[0] * level), left);
             }
         }
+        // The strum goes with the Chords track in the same way. The notes of a stroke follow one another a few
+        // milliseconds apart, closer when the steps are short: the first leaves now, the others wait their turn.
+        if (onLive_[kChords] && getBool(kSend) && getBool(kStrumOn))
+        {
+            const Stroke& st = strum_.steps[wrap(k, strum_.length)];
+            if (st.count)
+            {
+                for (Held& h : strumHeld_) noteOff(h);
+                for (Later& l : strumLater_) l.note = -1;
+                const int channel = mpc::clamp(getInt(kStrumCh), 0, 15);
+                const double apart = std::min((st.up ? 0.009 : 0.012) * sampleRate_, 0.8 * stepSamples / (double)st.count);
+                const int rest = blockFrames - offset, whole = (int)((double)st.gate * stepSamples);
+                for (int v = 0; v < st.count; ++v)
+                {
+                    const int wait = (int)(apart * v) - rest, velocity = (int)std::lround((float)st.vel[v] * level);
+                    const int left = std::max(1, whole - (int)(apart * v) - (wait < 0 ? -wait : 0));
+                    if (wait < 0) strumStrike(channel, st.note[v], velocity, left);
+                    else strumLater_[v] = {st.note[v], channel, velocity, wait, left};
+                }
+            }
+        }
+    }
+
+    // A note of the strum: as strike(), among the strum's own notes.
+    void strumStrike(int channel, int note, int velocity, int left)
+    {
+        Held* slot = nullptr;
+        for (Held& h : strumHeld_) if (h.note == note) { noteOff(h); slot = &h; break; }
+        if (!slot) for (Held& h : strumHeld_) if (h.note < 0) { slot = &h; break; }
+        if (!slot) { slot = &strumHeld_[0]; noteOff(*slot); }
+        alsa_.note(true, channel, note, mpc::clamp(velocity, 1, 127));
+        remember(channel, note);
+        slot->note = note; slot->channel = channel; slot->left = left;
     }
 
     // Sends a note-on and books its note-off `left` samples after this block.
@@ -1413,7 +1483,7 @@ private:
         alsa_.note(false, h.channel, h.note, 0);
         h.note = -1;
     }
-    void releaseAll() { for (auto& track : held_) for (Held& h : track) noteOff(h); }
+    void releaseAll() { for (auto& track : held_) for (Held& h : track) noteOff(h); for (Held& h : strumHeld_) noteOff(h); for (Later& l : strumLater_) l.note = -1; }
 
     // Worker thread: switches the buttons back off once their idea has landed, and updates the displays.
     void publishLoop()
@@ -1734,11 +1804,14 @@ private:
     Pattern  patterns_[kTracks];
     Pattern  scratch_;
     Pattern  counter_;                              // the counter-melody of patterns_[kMelody] (generateCounter)
-    Plan     counterPlan_;                          // working memory for it
+    Plan     counterPlan_;                          // working memory for it, and for the strum
+    Strum    strum_;                                // the strum of patterns_[kChords] (generateStrum)
     bool     counterDrawn_ = false;                 // whether the Melody display now holds it
     TrackKey current_[kTracks];
 
     Held     held_[kVoiceSets][kMaxVoices];
+    Held     strumHeld_[kStrumNotes];               // the strum's notes that sound
+    Later    strumLater_[kStrumNotes];              // and those of the stroke in hand still to come
     int64_t  lastStep_ = kNoStep;
     bool     wasRunning_ = false;
     bool     countIn_ = false;           // muted: the host is counting in

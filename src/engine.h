@@ -1727,4 +1727,114 @@ inline void generateCounter(Pattern& out, const Pattern& lead, const Settings& s
     }
 }
 
+// The strum: the chords again, as strokes across the strings, for a second sound on a channel of its own. It is made
+// from the chord track's pattern only in that it is silent when that one is; its chords are the plan's, its rhythm the
+// style's (kStrums), its notes one chord laid out from a low root upwards. A stroke names its notes in the order they
+// are played: low to high going down, the top three high to low coming up. `anchor` is the chord track's.
+constexpr int kStrumNotes = 6, kStrumUpNotes = 3;
+struct Stroke
+{
+    uint8_t count = 0;                 // notes in this stroke; 0 = none
+    uint8_t note[kStrumNotes] = {};    // in playing order
+    uint8_t vel[kStrumNotes] = {};
+    bool    up = false;
+    float   gate = 0.0f;               // steps from the stroke's first note to the end of them all
+};
+struct Strum
+{
+    int    length = kStepsPerBar;
+    Stroke steps[kMaxSteps];
+};
+// row: a weight per 1/16 (9 always, 0 never). grid: 2 strums in 1/8 notes (down on the beat, up between), 1 in 1/16
+// notes (down on the 1/8, up between). len: how long a stroke rings, as a share of what Gate asks for.
+struct StrumDef { const char* row; uint8_t grid; float len; };
+inline const StrumDef kStrums[kNumStyles] = {
+    {"0090009000900090", 2, 0.5f},     // Techno: the off-beats
+    {"0090209000902090", 2, 0.6f},     // House
+    {"9000006000903000", 2, 0.9f},     // Hip Hop
+    {"9000005000900050", 2, 0.8f},     // DnB
+    {"9000000000600000", 2, 1.0f},     // Trap
+    {"9020907020708060", 2, 0.9f},     // Pop: down, down up, up down up
+    {"0000904000009040", 2, 0.35f},    // Reggae: the chop on two and four
+    {"9030709050903070", 1, 0.45f},    // Funk: 1/16 notes
+    {"9050905090509050", 2, 0.6f},     // Retro Game
+    {"9000000050000000", 2, 1.0f},     // Cinematic
+    {"9003006009003060", 1, 0.6f},     // Afrobeats
+    {"9006003090060030", 1, 0.6f},     // Reggaeton
+    {"0090306000903060", 1, 0.6f},     // Garage
+    {"0090509000905090", 2, 0.5f},     // Trance
+    {"9000004000600030", 2, 1.0f},     // Chill
+};
+inline void generateStrum(Strum& out, const Pattern& chords, const Settings& settings, const TrackSettings& track, uint32_t anchor, Plan& plan)
+{
+    Settings s = settings;
+    const auto unit = [](float v) { return !(v >= 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v); };
+    s.density = unit(s.density); s.complexity = unit(s.complexity); s.gate = unit(s.gate); s.harmonyComplexity = unit(s.harmonyComplexity);
+    s.tonic = clampi(s.tonic, 0, 11);
+    const int length = clampi(chords.length / kStepsPerBar, 1, kMaxBars) * kStepsPerBar, bars = length / kStepsPerBar;
+    s.bars = bars;
+    out.length = length;
+    for (Stroke& st : out.steps) st = Stroke();
+    bool any = false;
+    for (int i = 0; i < length; ++i) any = any || chords.steps[i].count > 0;
+    if (!any) return;
+    makePlan(s, true, plan);
+
+    const StrumDef& def = kStrums[clampi(s.style, 0, kNumStyles - 1)];
+    Rng r(anchor ^ 0x57A0B11Eu);
+    float first[kStepsPerBar], other[kStepsPerBar], mut[kStepsPerBar], jit[kMaxSteps];
+    for (float& v : first) v = r.uni();
+    for (float& v : other) v = r.uni();
+    for (float& v : mut) v = r.uni();
+    for (float& v : jit) v = r.uni();
+
+    // Rhythm: the style's row, thinned by Density; Complexity lets later bars take other dice, as the form allows.
+    static const float kPart[kNumSections + 1] = {0.6f, 0.85f, 1.1f, 0.6f, 0.9f, 1.1f, 1.0f};
+    const float amount = (0.3f + 0.9f * s.density) * kPart[clampi(s.section, 0, kNumSections)];
+    for (int i = 0; i < length; ++i)
+    {
+        const int bar = i / kStepsPerBar, pos = i % kStepsPerBar, w = def.row[pos] - '0';
+        if (w <= 0) continue;
+        const bool varied = pos >= plan.form.from[bar] && mut[pos] < plan.form.gain[bar] * s.complexity * 0.6f;
+        if (w < 9 && (varied ? other[pos] : first[pos]) >= (float)w / 9.0f * amount) continue;
+
+        // The chord of the moment from a low root upwards: its tones, the root again, the third again.
+        const uint8_t* tone = plan.chord.tone[chordAt(plan, i, bars)];
+        const int base = 60 + (s.tonic > 6 ? s.tonic - 12 : s.tonic) + 12 * clampi(track.octave, -5, 5), root = base - 12 + tone[0];
+        int pitch[kStrumNotes + 2], n = 0;
+        pitch[n++] = root;
+        for (int k = 1; k < 4; ++k) { const int iv = ((tone[k] - tone[0]) % 12 + 12) % 12; if (iv) pitch[n++] = root + (iv < 3 ? iv + 12 : iv); }   // a second sits above the octave, not against the root
+        pitch[n++] = root + 12;
+        if (n > 2) pitch[n++] = pitch[1] + 12;
+        for (int a = 1; a < n; ++a) for (int b = a; b > 0 && pitch[b] < pitch[b - 1]; --b) { const int t = pitch[b]; pitch[b] = pitch[b - 1]; pitch[b - 1] = t; }
+        int m = 0;
+        for (int a = 0; a < n; ++a) if (!m || pitch[a] != pitch[m - 1]) pitch[m++] = pitch[a];
+        if (m > kStrumNotes) m = kStrumNotes;
+
+        Stroke& st = out.steps[i];
+        st.up = pos % (2 * def.grid) != 0;
+        st.count = (uint8_t)(st.up && m > kStrumUpNotes ? kStrumUpNotes : m);
+        int v = 72 + (pos % 4 == 0 ? 10 : 0) + (pos == 0 ? 4 : 0) - (st.up ? 12 : 0) + iround(jit[i] * 8.0f) - 4;
+        if (s.section == kBuild) v = iround((float)v * (0.8f + 0.35f * (float)i / (float)length));
+        for (int k = 0; k < st.count; ++k)
+        {
+            st.note[k] = (uint8_t)foldNote(st.up ? pitch[m - 1 - k] : pitch[k]);
+            st.vel[k] = (uint8_t)clampi(v - 2 * k, 1, 127);
+        }
+    }
+
+    // Length: to the next stroke, as Gate and the style ask.
+    int next = -1;
+    for (int i = 0; i < length; ++i) if (out.steps[i].count) { next = i + length; break; }
+    for (int i = length - 1; i >= 0; --i)
+    {
+        Stroke& st = out.steps[i];
+        if (!st.count) continue;
+        const float dist = (float)(next - i), share = (0.2f + 0.8f * s.gate) * def.len;
+        next = i;
+        st.gate = dist * (share > 0.98f ? 0.98f : share);
+        if (st.gate < 0.2f) st.gate = 0.2f;
+    }
+}
+
 } // namespace kwatuor

@@ -18354,6 +18354,35 @@
        "version": 2,
        "componentData": {
         "version": 1,
+        "name": "Strum Channel value",
+        "type": "lcd 104 82 #ffd23f",
+        "data": {
+         "version": 1,
+         "handleName": "Data"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 542"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "Yes",
+        "showWhenDataModelInvalid": "Hide",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1108 198 104 82"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
         "name": "Chords grid 1a",
         "type": "Image",
         "data": {
@@ -20844,14 +20873,14 @@
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "mode 0",
+        "name": "Strum Channel up",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key9_on.png",
-         "offImage": "key9_off.png",
-         "buttonId": 0,
-         "numButtonsInGroup": 2,
+         "onImage": "key0_on.png",
+         "offImage": "key0_off.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
          "handleName": "Data",
          "gestureBehaviour": "Instant"
         }
@@ -20861,7 +20890,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 46"
+          "value": "Parameter 543"
          }
         ]
        },
@@ -20871,21 +20900,21 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1106 197 108 44"
+        "bounds": "1161 293 53 50"
        }
       },
       {
        "version": 2,
        "componentData": {
         "version": 1,
-        "name": "mode 1",
+        "name": "Strum Channel down",
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key10_on.png",
-         "offImage": "key10_off.png",
+         "onImage": "key1_on.png",
+         "offImage": "key1_off.png",
          "buttonId": 1,
-         "numButtonsInGroup": 2,
+         "numButtonsInGroup": 1,
          "handleName": "Data",
          "gestureBehaviour": "Instant"
         }
@@ -20895,7 +20924,7 @@
         "map": [
          {
           "key": "Data",
-          "value": "Parameter 46"
+          "value": "Parameter 544"
          }
         ]
        },
@@ -20905,7 +20934,41 @@
         "showWhenDataModelInvalid": "Show",
         "whenVisible": "Always",
         "boundsType": "Absolute",
-        "bounds": "1106 243 108 44"
+        "bounds": "1106 293 53 50"
+       }
+      },
+      {
+       "version": 2,
+       "componentData": {
+        "version": 1,
+        "name": "strum on",
+        "type": "Button",
+        "data": {
+         "version": 2,
+         "onImage": "key9_on.png",
+         "offImage": "key9_off.png",
+         "buttonId": 1,
+         "numButtonsInGroup": 1,
+         "handleName": "Data",
+         "gestureBehaviour": "Instant"
+        }
+       },
+       "handle remapping": {
+        "version": 1,
+        "map": [
+         {
+          "key": "Data",
+          "value": "Parameter 541"
+         }
+        ]
+       },
+       "bounds": {
+        "version": 1,
+        "acceptsHWFocus": "No",
+        "showWhenDataModelInvalid": "Show",
+        "whenVisible": "Always",
+        "boundsType": "Absolute",
+        "bounds": "1106 147 108 46"
        }
       },
       {
@@ -26108,8 +26171,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key11_on.png",
-         "offImage": "key11_off.png",
+         "onImage": "key10_on.png",
+         "offImage": "key10_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
@@ -28334,8 +28397,8 @@
         "type": "Button",
         "data": {
          "version": 2,
-         "onImage": "key12_on.png",
-         "offImage": "key12_off.png",
+         "onImage": "key11_on.png",
+         "offImage": "key11_off.png",
          "buttonId": 1,
          "numButtonsInGroup": 1,
          "handleName": "Data",
