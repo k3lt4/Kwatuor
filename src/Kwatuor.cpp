@@ -100,7 +100,7 @@ enum ParamIndex
     kLong = kGate + kTracks,            // x4 %: chance a note is a long one (unused by Drums)
     kVoices = kLong + kTracks,          // x4 int: drum sounds in play 4..8 (Drums), stacked notes 1..4 (the others)
     kOctave = kVoices + kTracks,        // x4 int -3..3 (unused by Drums)
-    kType = kOctave + kTracks,          // x4 choice: Loop, Drone (read for Bass only)
+    kType = kOctave + kTracks,          // x4 choice: Loop, Drone (no longer read: every track loops)
     kStatus = kType + kTracks,          // display, the MIDI lens: 0 the ALSA port did not open, 1 sending, 2 switched off (kSend)
     kPos,                               // display: host song position in 1/16 steps, shown as bar.beat.step
     kClock,                             // display: the bar clock. 0 stopped; 1..16 step in the bar; 17..32 the same while a new idea waits; 33..48 count-in
@@ -170,6 +170,13 @@ enum ParamIndex
     kStrumCh,                           // choice: 1..16, the channel the strum is sent on
     kStrumChUp,                         // stepper keys for it
     kStrumChDown,
+    kStrumSpread,                       // 0..60 ms: how far apart the notes of a down stroke leave. Saved, not in a Fav
+    kCounterDensity,                    // 0..100: how busy the counter-melody is, apart from the Melody's own Density. Saved, not in a Fav
+    kSubOn,                             // switch: the Bass track also plays its sub, on a channel of its own. Saved, not in a Fav
+    kSubCh,                             // choice: 1..16, the channel the sub is sent on
+    kSubChUp,                           // stepper keys for it
+    kSubChDown,
+    kSubFollow,                         // 0..100: how much of the bass line the sub plays, from held roots to every note. Saved, not in a Fav
     kNumParams
 };
 inline int secLookParam(int section) { return section < kFirstSections ? kSecLook + section : kSecLookMore + section - kFirstSections; }
@@ -224,8 +231,9 @@ inline int gridParamOffset(int track, int col, int nib)
 
 constexpr int kArtHues = 16, kArtShapes = 3;
 constexpr int kArtFrames = kArtHues * kArtShapes;
-constexpr int kNumSteppers = 3 * kTracks + 2;
-constexpr int kVoiceSets = kTracks + 1, kCounter = kTracks;   // who holds notes: the four tracks and the counter-melody
+constexpr int kNumSteppers = 3 * kTracks + 3;
+constexpr float kDefSpread = 12.0f, kDefCounterDensity = 60.0f, kDefFollow = 50.0f;
+constexpr int kVoiceSets = kTracks + 2, kCounter = kTracks, kSubVoice = kTracks + 1;   // who holds notes: the four tracks, the counter-melody and the sub
 constexpr int64_t kNoStep = INT64_MIN;
 constexpr double kNever = 1e300;
 constexpr uint32_t kAllTracks = (1u << kTracks) - 1u;
@@ -250,13 +258,14 @@ struct TrackKey
 {
     Settings settings;
     TrackSettings track;
+    float second = 0.0f;               // Melody: the density of its counter-melody. Bass: how much its sub follows
     uint32_t version = 0;
     bool valid = false;
 
     bool same(const TrackKey& o) const
     {
         const Settings& a = settings; const Settings& b = o.settings;
-        return valid && o.valid && version == o.version
+        return valid && o.valid && version == o.version && second == o.second
             && a.tonic == b.tonic && a.scale == b.scale && a.style == b.style && a.type == b.type && a.bars == b.bars
             && a.density == b.density && a.complexity == b.complexity && a.gate == b.gate && a.longNotes == b.longNotes
             && a.harmonySeed == b.harmonySeed && a.section == b.section
@@ -502,7 +511,7 @@ public:
         addParam(mpc::intParam("bpm_fits", "BPM Fits", 0, 999, 0, ""));
         addParam(mpc::intParam("bpm_off", "BPM Off", 0, 999, 0, ""));
         addParam(mpc::boolParam("counter", "Counter On", false));
-        addParam(mpc::choiceParam("counter_ch", "Counter Channel", channels, kTracks + 1));   // 6: the one after Melody's
+        addParam(mpc::choiceParam("counter_ch", "Counter Channel", channels, kTracks + 3));   // 8: the second voices follow the tracks in their order, Bass 6, Chords 7, Melody 8
         addParam(mpc::boolParam("counter_ch_up", "Counter Channel +", false));
         addParam(mpc::boolParam("counter_ch_down", "Counter Channel -", false));
         for (int col = 0; col < kGridCols; ++col)
@@ -515,9 +524,16 @@ public:
             }
         for (int n = kFirstSections; n < kNumSections; ++n) addParam(mpc::intParam(("sec_look" + std::to_string(n + 1)).c_str(), (std::string("Look ") + kSections[n]).c_str(), 0, 2, 0, ""));
         addParam(mpc::boolParam("strum", "Strum On", false));
-        addParam(mpc::choiceParam("strum_ch", "Strum Channel", channels, kTracks + 2));   // 7: the one after the counter-melody's
+        addParam(mpc::choiceParam("strum_ch", "Strum Channel", channels, kTracks + 2));   // 7
         addParam(mpc::boolParam("strum_ch_up", "Strum Channel +", false));
         addParam(mpc::boolParam("strum_ch_down", "Strum Channel -", false));
+        addParam(mpc::floatParam("strum_spread", "Strum Spread", 0.0f, 60.0f, kDefSpread, "", 0));
+        addParam(mpc::floatParam("counter_density", "Counter Density", 0.0f, 100.0f, kDefCounterDensity, "", 0));
+        addParam(mpc::boolParam("sub", "Sub On", false));
+        addParam(mpc::choiceParam("sub_ch", "Sub Channel", channels, kTracks + 1));   // 6
+        addParam(mpc::boolParam("sub_ch_up", "Sub Channel +", false));
+        addParam(mpc::boolParam("sub_ch_down", "Sub Channel -", false));
+        addParam(mpc::floatParam("sub_follow", "Sub Follow", 0.0f, 100.0f, kDefFollow, "", 0));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -526,6 +542,7 @@ public:
         }
         steppers_[3 * kTracks] = {kCounterCh, kCounterChUp, kCounterChDown, 0, 15};
         steppers_[3 * kTracks + 1] = {kStrumCh, kStrumChUp, kStrumChDown, 0, 15};
+        steppers_[3 * kTracks + 2] = {kSubCh, kSubChUp, kSubChDown, 0, 15};
 
         // The one program: the defaults.
         auto program = []()
@@ -551,8 +568,12 @@ public:
             v[kHarmony] = 35.0f;
             v[kStatus] = 1.0f;
             v[kSend] = 1.0f;
-            v[kCounterCh] = (float)(kTracks + 1);
+            v[kCounterCh] = (float)(kTracks + 3);
             v[kStrumCh] = (float)(kTracks + 2);
+            v[kStrumSpread] = kDefSpread;
+            v[kCounterDensity] = kDefCounterDensity;
+            v[kSubCh] = (float)(kTracks + 1);
+            v[kSubFollow] = kDefFollow;
             v[kSection] = (float)kVerse;
             v[kSecLook + kVerse] = 1.0f;
             v[kWaitLook] = 1.0f;
@@ -681,7 +702,7 @@ public:
         // Note-offs that fall inside this block, and tracks that were switched off.
         for (int tr = 0; tr < kVoiceSets; ++tr)
         {
-            const bool off = !getBool(kSend) || (tr == kCounter ? !onLive_[kMelody] || !getBool(kCounterOn) : !onLive_[tr] && !(tr == kDrums && auditioned_));
+            const bool off = !getBool(kSend) || (tr == kCounter ? !onLive_[kMelody] || !getBool(kCounterOn) : tr == kSubVoice ? !onLive_[kBass] || !getBool(kSubOn) : !onLive_[tr] && !(tr == kDrums && auditioned_));
             for (Held& h : held_[tr])
             {
                 if (h.note < 0) continue;
@@ -1307,7 +1328,7 @@ private:
         {
             TrackKey now;
             now.settings = shared;
-            now.settings.type = t == kBass ? mpc::clamp(getInt(kType + t), 0, kNumTypes - 1) : (int)kLoop;   // only Bass has a Mode: a project that saved another track as Drone plays it as a loop
+            now.settings.type = kLoop;   // there is no Mode any more: a project that saved a track as Drone plays it as a loop
             now.settings.density = mpc::clamp(get(kDensity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.complexity = mpc::clamp(get(kComplexity + t), 0.0f, 100.0f) * 0.01f;
             now.settings.gate = mpc::clamp(get(kGate + t), 5.0f, 100.0f) * 0.01f;
@@ -1317,12 +1338,20 @@ private:
             { now.settings.tonic = 0; now.settings.scale = 0; now.settings.harmonyComplexity = 0.0f; }   // they keep the harmony seed: it holds the shared form and the kick
             now.track.voices = mpc::clamp(getInt(kVoices + t), t == kDrums ? kMinDrumPads : 1, t == kDrums ? kDrumPads : kMaxVoices);
             now.track.octave = mpc::clamp(getInt(kOctave + t), -3, 3);
+            if (t == kMelody) now.second = mpc::clamp(get(kCounterDensity), 0.0f, 100.0f) * 0.01f;
+            if (t == kBass) now.second = mpc::clamp(get(kSubFollow), 0.0f, 100.0f) * 0.01f;
             now.version = version_;
             now.valid = true;
             if (now.same(current_[t])) continue;
             if (!apply) { stale |= 1u << t; continue; }
             generateIdea(patterns_[t], scratch_, state_.ideas[t], now.settings, now.track);
-            if (t == kMelody) generateCounter(counter_, patterns_[t], now.settings, now.track, state_.ideas[t].anchor, counterPlan_);
+            if (t == kMelody)
+            {
+                Settings own = now.settings;   // the counter-melody has a Density of its own
+                own.density = now.second;
+                generateCounter(counter_, patterns_[t], own, now.track, state_.ideas[t].anchor, counterPlan_);
+            }
+            if (t == kBass) generateSub(sub_, patterns_[t], now.settings, now.track, now.second, counterPlan_);
             if (t == kChords) generateStrum(strum_, patterns_[t], now.settings, now.track, state_.ideas[t].anchor, counterPlan_);
             current_[t] = now;
             publishGrid(t);
@@ -1428,7 +1457,19 @@ private:
                 strike(kCounter, mpc::clamp(getInt(kCounterCh), 0, 15), st.note[0], (int)std::lround((float)st.vel[0] * level), left);
             }
         }
-        // The strum goes with the Chords track in the same way. The notes of a stroke follow one another a few
+        // The sub goes with the Bass track in the same way.
+        if (onLive_[kBass] && getBool(kSend) && getBool(kSubOn))
+        {
+            const Step& st = sub_.steps[wrap(k, sub_.length)];
+            if (st.count)
+            {
+                for (Held& h : held_[kSubVoice]) noteOff(h);
+                int left = (int)((double)st.gate * stepSamples) - (blockFrames - offset);
+                if (left < 1) left = 1;
+                strike(kSubVoice, mpc::clamp(getInt(kSubCh), 0, 15), st.note[0], (int)std::lround((float)st.vel[0] * level), left);
+            }
+        }
+        // The strum goes with the Chords track too. The notes of a stroke follow one another a few
         // milliseconds apart, closer when the steps are short: the first leaves now, the others wait their turn.
         if (onLive_[kChords] && getBool(kSend) && getBool(kStrumOn))
         {
@@ -1438,7 +1479,8 @@ private:
                 for (Held& h : strumHeld_) noteOff(h);
                 for (Later& l : strumLater_) l.note = -1;
                 const int channel = mpc::clamp(getInt(kStrumCh), 0, 15);
-                const double apart = std::min((st.up ? 0.009 : 0.012) * sampleRate_, 0.8 * stepSamples / (double)st.count);
+                const double spread = (double)mpc::clamp(get(kStrumSpread), 0.0f, 60.0f) * 0.001;   // an up stroke is the quicker of the two
+                const double apart = std::min((st.up ? 0.75 : 1.0) * spread * sampleRate_, 0.8 * stepSamples / (double)st.count);
                 const int rest = blockFrames - offset, whole = (int)((double)st.gate * stepSamples);
                 for (int v = 0; v < st.count; ++v)
                 {
@@ -1804,7 +1846,8 @@ private:
     Pattern  patterns_[kTracks];
     Pattern  scratch_;
     Pattern  counter_;                              // the counter-melody of patterns_[kMelody] (generateCounter)
-    Plan     counterPlan_;                          // working memory for it, and for the strum
+    Pattern  sub_;                                  // the sub of patterns_[kBass] (generateSub)
+    Plan     counterPlan_;                          // working memory for it, for the sub and for the strum
     Strum    strum_;                                // the strum of patterns_[kChords] (generateStrum)
     bool     counterDrawn_ = false;                 // whether the Melody display now holds it
     TrackKey current_[kTracks];

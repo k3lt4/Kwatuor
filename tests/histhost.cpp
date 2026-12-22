@@ -681,22 +681,31 @@ int main(int, char** argv)
             const auto under = [&] { int n = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) { char name[32]; std::snprintf(name, sizeof name, "Counter Grid %d%c", col, nib); n += shows(name, 15); } return n; };
             const auto bits = [&](const char* what, int col, char nib) { char name[32]; std::snprintf(name, sizeof name, "%s Grid %d%c", what, col, nib); return shows(name, 15); };
             check(norm("Counter On") < 0.5f && under() == 0, "the counter-melody starts off, and the Melody display shows none");
-            check(text("Counter Channel") == "6", "it is sent on channel 6 unless told otherwise");
+            check(text("Counter Channel") == "8", "it is sent on channel 8 unless told otherwise");
             setp("Counter On", 1.0f); run(300);
             check(under() > 0, "switched on, its notes show in the Melody display");
             bool clash = false;
             for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) clash = clash || (bits("Melody", col, nib) & bits("Counter", col, nib));
             check(!clash && grid("Melody") > 0, "never on a dot the Melody lights");
             press("Counter Channel +");
-            check(text("Counter Channel") == "7" && norm("Counter Channel +") < 0.5f, "its + key moves the channel and goes out again");
+            check(text("Counter Channel") == "9" && norm("Counter Channel +") < 0.5f, "its + key moves the channel and goes out again");
             press("Counter Channel -");
-            check(text("Counter Channel") == "6", "and its - key moves it back");
+            check(text("Counter Channel") == "8", "and its - key moves it back");
+            check(text("Counter Density") == "60", "its Density starts at 60");
+            const auto lit = [&] { int n = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) { int v = bits("Counter", col, nib); for (; v; v &= v - 1) ++n; } return n; };
+            const int tune = grid("Melody");
+            setp("Counter Density", 0.0f); run(600);
+            const int few = lit();
+            setp("Counter Density", 1.0f); run(600);
+            check(lit() > few && few > 0, "its Density sets how many notes it plays");
+            check(grid("Melody") == tune, "and leaves the Melody as it is");
+            setp("Counter Density", 0.6f); run(600);
             setp("Section", 0.0f); run(300);                           // Intro: no tune
             check(grid("Melody") == 0 && under() == 0, "where the Melody is silent, so is its counter-melody");
             setp("Section", 0.2f); run(300);
             setp("Counter On", 0.0f); run(300);
             check(under() == 0 && grid("Melody") > 0, "switched off, they go and the Melody stays");
-            // Mode is for Bass only: a Melody or Chords saved as Drone plays as a loop.
+            // There is no Mode any more: a track saved as Drone plays as a loop.
             const auto all = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Melody", col, nib)); return v; };
             const std::string loop = all();
             setp("Melody Mode", 1.0f); run(300);
@@ -710,8 +719,22 @@ int main(int, char** argv)
             const std::string bassLoop = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Bass", col, nib)); return v; }();
             setp("Bass Mode", 1.0f); run(300);
             const std::string bassDrone = [&] { std::string v; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) v += (char)('a' + bits("Bass", col, nib)); return v; }();
-            check(bassDrone != bassLoop, "and it still changes Bass");
+            check(bassDrone == bassLoop, "nor on Bass");
             setp("Bass Mode", 0.0f); run(300);
+        }
+        // ---- The sub: a second voice of Bass, on a channel of its own ----
+        {
+            check(norm("Sub On") < 0.5f && text("Sub Channel") == "6" && text("Sub Follow") == "50", "the sub starts off, on channel 6, Follow at 50");
+            const int before = grid("Bass");
+            setp("Sub On", 1.0f); run(300);
+            setp("Sub Follow", 1.0f); run(600);
+            check(grid("Bass") == before && text("Sub Follow") == "100", "switched on and Follow moved, the Bass display stays as it is");
+            setp("Sub Follow", 0.5f); run(600);
+            press("Sub Channel +");
+            check(text("Sub Channel") == "7" && norm("Sub Channel +") < 0.5f, "its + key moves the channel and goes out again");
+            press("Sub Channel -");
+            check(text("Sub Channel") == "6", "and its - key moves it back");
+            setp("Sub On", 0.0f); run(300);
         }
         // ---- The strum: a second voice of Chords, on a channel of its own ----
         {
@@ -723,6 +746,10 @@ int main(int, char** argv)
             check(text("Strum Channel") == "8" && norm("Strum Channel +") < 0.5f, "its + key moves the channel and goes out again");
             press("Strum Channel -");
             check(text("Strum Channel") == "7", "and its - key moves it back");
+            check(text("Strum Spread") == "12", "its Spread starts at 12 ms");
+            setp("Strum Spread", 1.0f); run(300);
+            check(text("Strum Spread") == "60" && grid("Chords") == before, "and goes up to 60, with the Chords display as it is");
+            setp("Strum Spread", 0.2f); run(300);
             setp("Strum On", 0.0f); run(300);
         }
     }

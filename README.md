@@ -16,7 +16,7 @@ Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4
 
 1. Put Kwatuor on a plugin track. The tracks send on channels 2 to 5 (Drums, Bass, Chords, Melody), which leaves channel 1 to a keyboard; change **Channel** on a track's page if needed.
 2. For each receiving track: MIDI input **Kwatuor**, the matching channel, Monitor on **Merge**.
-   Channel 2 a drum program, 3 a bass, 4 a pad or keys, 5 a lead sound. With **Counter** on (Melody page), channel 6 a second, softer lead. With **Strum** on (Chords page), channel 7 a guitar, a harp or any plucked sound.
+   Channel 2 a drum program, 3 a bass, 4 a pad or keys, 5 a lead sound. With **Sub** on (Bass page), channel 6 a sub bass. With **Strum** on (Chords page), channel 7 a guitar, a harp or any plucked sound. With **Counter** on (Melody page), channel 8 a second, softer lead.
 3. On the DRUMS page, set the **Kit** to match the drum program: **MPC** for a standard MPC drum program, **GM** for a
    General MIDI kit, **CHR** for notes in a row from 36 (the default). Touch a pad to hear where a sound lands.
 4. Press play, then press the big K in the middle of the square. The new idea starts on the next bar line;
@@ -84,9 +84,9 @@ while the MPC records.
 | Pads | Drums | 4..8 | How many drum sounds play: kick, snare and the two hats always, plus up to four percussion |
 | Kit | Drums | a note per sound | Eight pads laid out as on the MPC. Touch a pad to select and hear it, + and − move its note, CHR, MPC and GM fill all eight. Pads beyond the Pads count are greyed |
 | Octave, Notes | Bass, Chords, Melody | −3..+3, 1..4 | Register; chord size or stacked notes |
-| Mode | Bass | Loop or Drone | Drone is one long note a bar at most |
-| Counter | Melody | switch, 1..16 | A counter-melody: a second voice under the tune, sent on the channel below the key (6 at first). It plays chord notes where the tune holds or rests, follows the Melody's On key and sections, and shows dimmer in the Melody's display |
-| Strum | Chords | switch, 1..16 | The chords again as a strummed part, sent on the channel below the key (7 at first): down strokes from the low root up, lighter up strokes on the top three notes, the notes of a stroke a few milliseconds apart. The style sets the rhythm; the Chords page's Density sets how many strokes, Motion how much the bars differ, Gate how long they ring. It follows the Chords' On key, Octave and sections |
+| Sub | Bass | switch, 1..16, fader 0..100 | The bass line again an octave down, never below C1, sent on the channel below the key (6 at first). The fader is Follow: at 0 it holds the root of each chord, at 100 it plays every note of the line, in between the strong beats first (50 at first). For a drone alone, set Follow to 0 and point the track at the Sub's channel. It follows the Bass's On key and sections |
+| Counter | Melody | switch, 1..16, fader 0..100 | A counter-melody: a second voice under the tune, sent on the channel below the key (8 at first). It plays chord notes where the tune holds or rests, follows the Melody's On key and sections, and shows dimmer in the Melody's display. The fader is its own Density: from about a note a bar to about three |
+| Strum | Chords | switch, 1..16 | The chords again as a strummed part, sent on the channel below the key (7 at first): down strokes from the low root up, lighter up strokes on the top three notes, the notes of a stroke a few milliseconds apart. The fader is the Spread, that time in milliseconds for a down stroke (0 to 60, 12 at first; 0 is a plain stab; up strokes are a quarter quicker). The style sets the rhythm; the Chords page's Density sets how many strokes, Motion how much the bars differ, Gate how long they ring. It follows the Chords' On key, Octave and sections |
 | Phrase | all | display | The bar that plays: 16 steps from left to right, the eight sounds stacked with the kick lowest on Drums, pitch from low to high on the others |
 | K | all | push | Re-roll this track. Lit, in the track's colour, until the new idea lands |
 | Bar | all | display | The bar that plays and how many there are, as 2/4 |
@@ -122,7 +122,9 @@ change of this map an old project may show a mix until Kwatuor is added afresh.
 - A section is a reading of the pattern, not another pattern: the same seeds are generated with other settings
   (less or more Density, one voice fewer or more) and then filtered (sounds left out, a note doubled, a crash added).
 - The counter-melody is made from the finished tune: it takes the 1/8 notes the tune leaves free and plays notes
-  of the chord of the moment below it, so it never needs dice or controls of its own beyond its switch and channel.
+  of the chord of the moment below it; its only controls are its switch, its channel and its Density.
+- The sub is made from the finished bass line and the chords: a root where the chord changes and on every other
+  bar line, and the line's own notes as Follow asks for them. It draws no dice.
 - The strum is made the same way from the chords: the style's stroke rhythm over the chord of the moment, laid out
   over two octaves from a low root. The plugin sends the notes of a stroke one audio block or more apart.
 - At 16 bars the pattern is four phrases of four bars: the first eight bars are the 8-bar pattern, bars 9 to 12

@@ -350,7 +350,7 @@ int main(int argc, char** argv)
     {
         static Pattern lead, scratch, counter;
         static Plan plan;
-        long notes = 0, offChord = 0, together = 0, above = 0, outside = 0, bars = 0, emptyBars = 0, silentWrong = 0, sweet = 0, heard = 0, changed = 0;
+        long notes = 0, offChord = 0, together = 0, above = 0, outside = 0, bars = 0, emptyBars = 0, silentWrong = 0, sweet = 0, heard = 0, changed = 0, sparse = 0, busy = 0, sparseEmpty = 0;
         for (int style = 0; style < kNumStyles; ++style)
             for (int section = 0; section <= kPlain; ++section)
                 for (int n = 0; n < 100; ++n)
@@ -360,7 +360,20 @@ int main(int argc, char** argv)
                     TrackSettings t; t.role = kMelody; t.voices = 1;
                     Idea idea; resetIdea(idea, 777u + (uint32_t)(n * 31 + style));
                     generateIdea(lead, scratch, idea, s, t);
-                    generateCounter(counter, lead, s, t, idea.anchor, plan);
+                    Settings own = s;                       // the counter-melody's own Density: none, all of it, then the default
+                    static Pattern other;
+                    int tuneBars[kMaxBars] = {};
+                    for (int i = 0; i < lead.length; ++i) tuneBars[i / kStepsPerBar] += lead.steps[i].count > 0;
+                    for (int pass = 0; pass < 2; ++pass)
+                    {
+                        own.density = pass ? 1.0f : 0.0f;
+                        generateCounter(other, lead, own, t, idea.anchor, plan);
+                        int perBar[kMaxBars] = {};
+                        for (int i = 0; i < other.length; ++i) if (other.steps[i].count) { ++(pass ? busy : sparse); ++perBar[i / kStepsPerBar]; }
+                        if (!pass) for (int b = 0; b < other.length / kStepsPerBar; ++b) sparseEmpty += tuneBars[b] > 0 && perBar[b] == 0;
+                    }
+                    own.density = 0.6f;
+                    generateCounter(counter, lead, own, t, idea.anchor, plan);
                     Harmony h; harmony(s, h);
                     int leadNotes = 0, sounding[kMaxSteps];
                     for (int i = 0; i < lead.length; ++i) { leadNotes += lead.steps[i].count > 0; sounding[i] = -1; }
@@ -396,7 +409,7 @@ int main(int argc, char** argv)
                     Idea varied = idea; varyIdea(varied, 4242u + (uint32_t)n, 0.25f);
                     static Pattern lead2, counter2;
                     generateIdea(lead2, scratch, varied, s, t);
-                    generateCounter(counter2, lead2, s, t, varied.anchor, plan);
+                    generateCounter(counter2, lead2, own, t, varied.anchor, plan);
                     for (int i = 0; i < counter.length; ++i) if (counter.steps[i].count || counter2.steps[i].count) { ++changed; if (counter.steps[i].count && counter2.steps[i].count && counter.steps[i].note[0] == counter2.steps[i].note[0]) --changed; }
                 }
         std::printf("\ncounter-melody: %ld notes over %ld bars\n", notes, bars);
@@ -409,6 +422,79 @@ int main(int argc, char** argv)
         std::printf("    notes while the tune is silent          %5ld     (= 0)          %s\n", silentWrong, verdict(silentWrong == 0));
         std::printf("    notes per bar                           %5.2f    (1..4)         %s\n", (double)notes / (double)bars, verdict(notes >= bars && notes <= 4 * bars));
         std::printf("    notes a variation of the tune changes   %5.1f %%  (< 60)         %s\n", pct(changed, notes), verdict(pct(changed, notes) < 60.0));
+        std::printf("    notes per bar, its Density at 0         %5.2f    (< default)    %s\n", (double)sparse / (double)bars, verdict(sparse < notes));
+        std::printf("    notes per bar, its Density at 100       %5.2f    (> default)    %s\n", (double)busy / (double)bars, verdict(busy > notes));
+        std::printf("    bars it leaves empty at Density 0       %5ld     (= 0)          %s\n", sparseEmpty, verdict(sparseEmpty == 0));
+    }
+
+    // The sub: 60 bass lines per style and section, 4 bars, at Follow 0, 50 and 100.
+    {
+        static Pattern bass, scratch, sub[3], again;
+        static Plan plan;
+        const float kFollow[3] = {0.0f, 0.5f, 1.0f};
+        long notes[3] = {}, bars = 0, offRoot = 0, low = 0, lost = 0, overlong = 0, silentWrong = 0, differs = 0, notLine = 0, missed = 0, dead = 0, lines = 0;
+        for (int style = 0; style < kNumStyles; ++style)
+            for (int section = 0; section <= kPlain; ++section)
+                for (int n = 0; n < 60; ++n)
+                {
+                    Settings s = settingsFor(style, n % 2, 4, 0.35f, 0.25f, 400000u + (uint32_t)n);
+                    s.density = 0.5f; s.section = section;
+                    TrackSettings t; t.role = kBass; t.voices = 1; t.octave = -2;
+                    Idea idea; resetIdea(idea, 1213u + (uint32_t)(n * 13 + style));
+                    generateIdea(bass, scratch, idea, s, t);
+                    for (int f = 0; f < 3; ++f) generateSub(sub[f], bass, s, t, kFollow[f], plan);
+                    generateSub(again, bass, s, t, 0.5f, plan);
+                    Harmony h; harmony(s, h);
+                    int lineNotes = 0;
+                    for (int i = 0; i < bass.length; ++i) lineNotes += bass.steps[i].count > 0;
+                    lines += lineNotes > 0;
+                    for (int f = 0; f < 3; ++f)
+                    {
+                        int next = -1, any = 0;
+                        for (int i = 0; i < sub[f].length; ++i) if (sub[f].steps[i].count) { next = i + sub[f].length; break; }
+                        for (int i = sub[f].length - 1; i >= 0; --i) if (sub[f].steps[i].count) { overlong += sub[f].steps[i].gate > (float)(next - i) + 0.001f; next = i; ++any; }
+                        notes[f] += any;
+                        dead += lineNotes > 0 && any == 0;
+                    }
+                    for (int bar = 0; bar < bass.length / 16; ++bar)
+                    {
+                        int lineBar = 0, subBar = 0;
+                        for (int pos = 0; pos < 16; ++pos)
+                        {
+                            const int i = bar * 16 + pos;
+                            const Step& line = bass.steps[i];
+                            lineBar += line.count > 0;
+                            differs += std::memcmp(&sub[1].steps[i], &again.steps[i], sizeof(Step)) != 0;
+                            for (int f = 0; f < 3; ++f)
+                            {
+                                const Step& st = sub[f].steps[i];
+                                subBar += st.count;
+                                if (f < 2) lost += st.count && !sub[f + 1].steps[i].count;
+                                if (st.count) low += st.note[0] < kSubLowest;
+                            }
+                            if (sub[0].steps[i].count)       // a held root: the chord's root, or the line's own note there
+                            {
+                                bool tone = false;
+                                for (int c = 0; c < 4; ++c) tone = tone || h.pcs[i][c] == sub[0].steps[i].note[0] % 12;
+                                offRoot += !tone;
+                            }
+                            missed += line.count && !sub[2].steps[i].count;      // at 100 every note of the line
+                            if (line.count && sub[2].steps[i].count) notLine += sub[2].steps[i].note[0] % 12 != line.note[0] % 12 || sub[2].steps[i].note[0] > line.note[0];
+                        }
+                        if (lineBar) ++bars; else silentWrong += subBar;
+                    }
+                }
+        std::printf("\nsub: %ld bass lines, %ld bars that play\n", lines, bars);
+        std::printf("    held roots that are chord tones         %5.1f %%  (= 100)        %s\n", pct(notes[0] - offRoot, notes[0]), verdict(offRoot == 0));
+        std::printf("    notes of the line it misses at 100      %5ld     (= 0)          %s\n", missed, verdict(missed == 0));
+        std::printf("    notes at 100 that are not the line's    %5ld     (= 0)          %s\n", notLine, verdict(notLine == 0));
+        std::printf("    notes below C1                          %5ld     (= 0)          %s\n", low, verdict(low == 0));
+        std::printf("    notes that more Follow takes away       %5ld     (= 0)          %s\n", lost, verdict(lost == 0));
+        std::printf("    notes that outlast the next             %5ld     (= 0)          %s\n", overlong, verdict(overlong == 0));
+        std::printf("    notes in a bar the bass leaves empty    %5ld     (= 0)          %s\n", silentWrong, verdict(silentWrong == 0));
+        std::printf("    lines it leaves without a sub           %5ld     (= 0)          %s\n", dead, verdict(dead == 0));
+        std::printf("    steps that differ on a second run       %5ld     (= 0)          %s\n", differs, verdict(differs == 0));
+        std::printf("    notes per bar at Follow 0, 50, 100       %4.2f %4.2f %4.2f  (rising)  %s\n", (double)notes[0] / (double)bars, (double)notes[1] / (double)bars, (double)notes[2] / (double)bars, verdict(notes[0] < notes[1] && notes[1] < notes[2]));
     }
 
     // The strum: 60 chord ideas per style and section, 4 bars, with the plugin's default knobs.

@@ -1646,7 +1646,7 @@ inline void generateCounter(Pattern& out, const Pattern& lead, const Settings& s
 
     // Rhythm: per bar, the 1/8 notes the tune leaves free, the ones it rests on before the ones it holds over.
     const int cap = s.section == kBreak ? 2 : (s.section == kVerse ? 3 : 4);
-    const float amount = 0.45f + 0.5f * s.density;
+    const float amount = 0.15f + 0.85f * s.density;
     bool plays[kMaxSteps] = {};
     for (int bar = 0; bar < bars; ++bar)
     {
@@ -1834,6 +1834,81 @@ inline void generateStrum(Strum& out, const Pattern& chords, const Settings& set
         next = i;
         st.gate = dist * (share > 0.98f ? 0.98f : share);
         if (st.gate < 0.2f) st.gate = 0.2f;
+    }
+}
+
+// The sub: the bass line again an octave down, for a second sound on a channel of its own, as much of it as `follow`
+// says (0..1). At 0 it holds the root of each chord, struck again where the chord changes and on every other bar line;
+// as `follow` grows it takes the notes of the line as well, the strong beats first, and at 1 all of them. A note of
+// the line keeps its pitch, an octave down; a held root is the line's own note when the line plays the root there.
+// A note lasts to the next one where the sub holds, and as long as the line's own where it follows. Silent in a bar
+// where the bass is. Nothing is drawn: a higher `follow` only adds notes.
+constexpr int kSubLowest = 24;         // C1: nothing lower is asked of the sound
+inline void generateSub(Pattern& out, const Pattern& bass, const Settings& settings, const TrackSettings& track, float follow, Plan& plan)
+{
+    Settings s = settings;
+    s.tonic = clampi(s.tonic, 0, 11);
+    follow = !(follow >= 0.0f) ? 0.0f : (follow > 1.0f ? 1.0f : follow);
+    const int length = clampi(bass.length / kStepsPerBar, 1, kMaxBars) * kStepsPerBar, bars = length / kStepsPerBar;
+    s.bars = bars;
+    out.length = length;
+    for (Step& st : out.steps) st = Step();
+
+    int lowest = 128;
+    bool barPlays[kMaxBars] = {};
+    for (int i = 0; i < length; ++i)
+    {
+        const Step& st = bass.steps[i];
+        if (!st.count) continue;
+        barPlays[i / kStepsPerBar] = true;
+        for (int v = 0; v < st.count; ++v) if (st.note[v] < lowest) lowest = st.note[v];
+    }
+    if (lowest > 127) return;
+    makePlan(s, true, plan);
+
+    const int base = 60 + (s.tonic > 6 ? s.tonic - 12 : s.tonic) + 12 * clampi(track.octave, -5, 5);
+    const auto under = [](int note) { note -= 12; while (note < kSubLowest) note += 12; return foldNote(note); };
+    bool held[kMaxSteps] = {};         // a root the sub holds, not a note of the line
+    for (int i = 0; i < length; ++i)
+    {
+        const int bar = i / kStepsPerBar, pos = i % kStepsPerBar;
+        if (!barPlays[bar]) continue;
+        const uint8_t* tone = plan.chord.tone[chordAt(plan, i, bars)];
+        const uint8_t* before = plan.chord.tone[chordAt(plan, (i + length - 1) % length, bars)];
+        const bool turn = i == 0 || !barPlays[(i + length - 1) % length / kStepsPerBar] || tone[0] != before[0] || tone[1] != before[1] || tone[2] != before[2];
+        const bool root = turn || (pos == 0 && bar % 2 == 0);
+        const Step& line = bass.steps[i];
+        // How much Follow a note of the line asks for: the bar line least, then beat 3, beats 2 and 4, the 1/8 notes, the rest.
+        const float asks = pos == 0 ? 0.15f : (pos == 8 ? 0.3f : (pos % 4 == 0 ? 0.5f : (pos % 2 == 0 ? 0.7f : 0.85f)));
+        const bool takes = line.count && follow >= asks - 0.0001f;
+        if (!root && !takes) continue;
+        int low = 128;
+        for (int v = 0; v < line.count; ++v) if (line.note[v] < low) low = line.note[v];
+        const int pc = (tone[0] + base) % 12;
+        Step& st = out.steps[i];
+        st.count = 1;
+        held[i] = !takes && !(line.count && low % 12 == pc);
+        st.note[0] = (uint8_t)(takes || !held[i] ? under(low) : under(pcNear(lowest, pc)));
+        finishStep(st, line.count ? (int)line.velocity : 96, 1.0f);
+        if (!takes) held[i] = true;    // a root lasts to the next note, whoever plays it
+    }
+
+    int next = -1;
+    for (int i = 0; i < length; ++i) if (out.steps[i].count) { next = i + length; break; }
+    for (int i = length - 1; i >= 0; --i)
+    {
+        Step& st = out.steps[i];
+        if (!st.count) continue;
+        float dist = (float)(next - i);
+        next = i;
+        // Not across bars the bass leaves empty: the note stops with the last bar that plays.
+        int last = i / kStepsPerBar;
+        while (last + 1 < i / kStepsPerBar + bars && barPlays[(last + 1) % bars] && (last + 1) * kStepsPerBar < i + (int)dist) ++last;
+        const float room = (float)((last + 1) * kStepsPerBar - i);
+        if (dist > room) dist = room;
+        const float own = bass.steps[i].gate < dist ? bass.steps[i].gate : dist;
+        const float len = held[i] ? dist * 0.98f : (dist * (1.0f - follow) + own * follow) * (follow >= 0.999f ? 1.0f : 0.98f);
+        st.gate = len >= 0.2f ? len : 0.2f;
     }
 }
 
