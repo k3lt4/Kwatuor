@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -84,8 +85,13 @@ int main(int, char** argv)
     check(tile("F2 Drums") == 0, "Generate keeps nothing by itself");
     press("Fav Add");
     check(tile("F1 Drums") == 1 + (int)std::lround(b[0] * 23.0f) && tile("F2 Drums") == 1 + (int)std::lround(a[0] * 23.0f), "a new Fav comes in at slot 1");
+    check(shows("F1 Ring", 2) == 1 && shows("F2 Ring", 2) == 0, "the ring is round the Fav just kept");
     press("F2 Recall");
     check(state() == a, "recalling a Fav brings its state back");
+    check(shows("F2 Ring", 2) == 1 && shows("F1 Ring", 2) == 0, "and the ring stays round the Fav that was recalled");
+    press("Generate");
+    check(shows("F2 Ring", 2) == 0, "until the state is no longer that Fav");
+    press("Undo");
     check(norm("F2 Recall") < 0.5f, "the recall key goes out once it has landed");
     check(tile("F2 Drums") != 0 && tile("F3 Drums") == 0, "the Fav stays and nothing else is kept");
 
@@ -107,17 +113,45 @@ int main(int, char** argv)
     run(300);
     check(tile("F2 Drums") != 0 && tile("F3 Drums") == 0 && state() == a, "a saved project brings the idea and the Favs back");
 
-    const std::string n1 = text("F1 Name"), n2 = text("F2 Name");
-    check(n1.find(' ') != std::string::npos && n1.size() >= 5 && n1.size() <= 10 && text("F3 Name") == " ", ("a Fav gets a two-word name: " + n1 + ", " + n2).c_str());
-    check(n1 != n2, "two Favs have different names");
+    // ---- a Fav's row: style, key and scale; length and swing; the day and the time it was kept ----
+    const auto row = [&](int n) { const std::string f = "F" + std::to_string(n) + " "; return text((f + "Name").c_str()) + "|" + text((f + "Info").c_str()) + "|" + text((f + "Date").c_str()) + "|" + text((f + "Time").c_str()); };
+    const std::string n1 = row(1), n2 = row(2);
+    {
+        const std::string name = text("F1 Name"), info = text("F1 Info"), date = text("F1 Date"), time = text("F1 Time");
+        bool upper = true;
+        for (char c : name + info + date) upper = upper && !(c >= 'a' && c <= 'z');
+        check(name.find("  ") != std::string::npos && name.size() >= 8 && upper, ("a Fav's row names its style, key and scale: " + name).c_str());
+        check(info.find("BAR") != std::string::npos && info.find("SWING") != std::string::npos, ("then its length and swing: " + info).c_str());
+        check(date.size() >= 10 && date.size() <= 11 && time.size() == 5 && time[2] == ':', ("and when it was kept: " + date + " " + time).c_str());
+        check(row(3) == " | | | ", "an empty slot shows no text");
+    }
     const VstIntPtr size2 = e->dispatcher(e, effGetChunk, 0, 0, &chunk, 0);
     std::vector<char> saved2((char*)chunk, (char*)chunk + size2);
-    setp("Fav Edit", 1.0f);
+    setp("Fav Edit", 1.0f); run(20);
+    check(text("F1 Date") == " " && text("F1 Time") == " " && text("F1 Name") != " ", "with Edit lit the date makes room for the cross");
     press("F1 Remove");
-    check(text("F1 Name") == n2, "the name goes with its Fav");
+    setp("Fav Edit", 0.0f); run(20);
+    check(row(1) == n2, "the row goes with its Fav");
     e->dispatcher(e, effSetChunk, 0, (VstIntPtr)saved2.size(), saved2.data(), 0);
     run(300);
-    check(text("F1 Name") == n1 && text("F2 Name") == n2, "names are saved with the project");
+    check(row(1) == n1 && row(2) == n2, "the rows are saved with the project");
+    {
+        // A Fav kept by a version that gave it a name instead: it has no date, and the rest of its row shows.
+        std::vector<char> old = saved2;
+        size_t at = 0;
+        for (size_t i = 0; i + 10 < old.size() && !at; ++i)
+        {
+            bool stamp = old[i] == '@';
+            for (size_t k = 1; k <= 9 && stamp; ++k) stamp = old[i + k] >= '0' && old[i + k] <= '9';
+            if (stamp) at = i;
+        }
+        if (at) { std::memset(&old[at], 0, 16); std::memcpy(&old[at], "Deep Riff", 9); }
+        e->dispatcher(e, effSetChunk, 0, (VstIntPtr)old.size(), old.data(), 0);
+        run(300);
+        check(at && text("F1 Date") == " " && text("F1 Time") == " " && text("F1 Name") == n1.substr(0, n1.find('|')) && text("F2 Date") != " ", "a Fav from before the date shows none");
+        e->dispatcher(e, effSetChunk, 0, (VstIntPtr)saved2.size(), saved2.data(), 0);
+        run(300);
+    }
     char typed[64] = {};
 
     for (int i = 0; i < 12; ++i) press("Fav Add");
@@ -692,12 +726,35 @@ int main(int, char** argv)
             press("Counter Channel -");
             check(text("Counter Channel") == "8", "and its - key moves it back");
             check(text("Counter Density") == "60", "its Density starts at 60");
-            const auto lit = [&] { int n = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) { int v = bits("Counter", col, nib); for (; v; v &= v - 1) ++n; } return n; };
+            // Its notes over the whole pattern: each bar is played for a moment and the display read, and a note is a
+            // dot with none before it on its row. One bar alone can show as many at 0 as at 100, where the tune leaves
+            // a single 1/8 free.
+            const auto notes = [&] {
+                const auto flags = ti.flags;
+                const double pos = ti.ppqPos;
+                int n = 0, total = 1;
+                ti.flags = kVstTempoValid | kVstPpqPosValid | kVstTransportPlaying;
+                for (int bar = 0; bar < total && bar < 16; ++bar)
+                {
+                    for (int i = 0; i < 40; ++i) { ti.ppqPos = bar * 4.0 + 0.5 + i * 128 * 120.0 / (60.0 * 44100.0); e->processReplacing(e, nullptr, outs, 128); }
+                    usleep(150000);                                    // let the worker show it
+                    const std::string now = text("Bar Now");
+                    total = std::atoi(now.substr(now.find('/') + 1).c_str());
+                    for (int col = 1; col <= 16; ++col)
+                        for (char nib = 'a'; nib <= 'd'; ++nib)
+                            for (int v = bits("Counter", col, nib) & ~(col > 1 ? bits("Counter", col - 1, nib) : 0); v; v &= v - 1) ++n;
+                }
+                ti.flags = flags; ti.ppqPos = pos;
+                run(300);
+                return n;
+            };
             const int tune = grid("Melody");
             setp("Counter Density", 0.0f); run(600);
-            const int few = lit();
+            const int few = notes();
             setp("Counter Density", 1.0f); run(600);
-            check(lit() > few && few > 0, "its Density sets how many notes it plays");
+            const int many = notes();
+            check(many > few && few > 0, ("its Density sets how many notes it plays: " + std::to_string(few) + ", then " + std::to_string(many)).c_str());
+            run(600);
             check(grid("Melody") == tune, "and leaves the Melody as it is");
             setp("Counter Density", 0.6f); run(600);
             setp("Section", 0.0f); run(300);                           // Intro: no tune
@@ -725,32 +782,49 @@ int main(int, char** argv)
         // ---- The sub: a second voice of Bass, on a channel of its own ----
         {
             check(norm("Sub On") < 0.5f && text("Sub Channel") == "6" && text("Sub Follow") == "50", "the sub starts off, on channel 6, Follow at 50");
+            const auto bits = [&](const char* what, int col, char nib) { char name[32]; std::snprintf(name, sizeof name, "%s Grid %d%c", what, col, nib); return shows(name, 15); };
+            const auto under = [&] { int n = 0; for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) n += bits("Sub", col, nib) != 0; return n; };
             const int before = grid("Bass");
+            check(under() == 0, "and the Bass display shows none of it");
             setp("Sub On", 1.0f); run(300);
+            check(under() > 0 && grid("Bass") > 0, "switched on, its notes show in the Bass display");
+            bool clash = false;
+            for (int col = 1; col <= 16; ++col) for (char nib = 'a'; nib <= 'd'; ++nib) clash = clash || (bits("Bass", col, nib) & bits("Sub", col, nib));
+            check(!clash, "never on a dot the Bass lights");
+            setp("Sub Follow", 0.0f); run(600);
+            const int held = under();
             setp("Sub Follow", 1.0f); run(600);
-            check(grid("Bass") == before && text("Sub Follow") == "100", "switched on and Follow moved, the Bass display stays as it is");
+            check(text("Sub Follow") == "100" && held > 0 && under() > 0, "Follow moved, the sub still shows at both ends");
             setp("Sub Follow", 0.5f); run(600);
             press("Sub Channel +");
             check(text("Sub Channel") == "7" && norm("Sub Channel +") < 0.5f, "its + key moves the channel and goes out again");
             press("Sub Channel -");
             check(text("Sub Channel") == "6", "and its - key moves it back");
             setp("Sub On", 0.0f); run(300);
+            check(under() == 0 && grid("Bass") == before, "switched off, the Bass display is as it was");
         }
         // ---- The strum: a second voice of Chords, on a channel of its own ----
         {
             check(norm("Strum On") < 0.5f && text("Strum Channel") == "7", "the strum starts off, on channel 7");
+            const auto tick = [&](int col) { return shows(("Strum Tick " + std::to_string(col)).c_str(), 2); };
+            const auto ticks = [&] { int n = 0; for (int col = 1; col <= 16; ++col) n += tick(col) != 0; return n; };
+            const auto foot = [&] { int n = 0; for (int col = 1; col <= 16; ++col) n += shows(("Chords Grid " + std::to_string(col) + "a").c_str(), 15) & 1; return n; };
             const int before = grid("Chords");
+            check(ticks() == 0, "and the Chords display shows no stroke");
             setp("Strum On", 1.0f); run(300);
-            check(grid("Chords") == before, "switched on, it leaves the Chords display as it is");
+            const int strokes = ticks();
+            check(strokes > 0 && grid("Chords") > 0, "switched on, its strokes show along the foot of the Chords display");
+            check(foot() == 0, "and the chords leave that row to them");
             press("Strum Channel +");
             check(text("Strum Channel") == "8" && norm("Strum Channel +") < 0.5f, "its + key moves the channel and goes out again");
             press("Strum Channel -");
             check(text("Strum Channel") == "7", "and its - key moves it back");
             check(text("Strum Spread") == "12", "its Spread starts at 12 ms");
             setp("Strum Spread", 1.0f); run(300);
-            check(text("Strum Spread") == "60" && grid("Chords") == before, "and goes up to 60, with the Chords display as it is");
+            check(text("Strum Spread") == "60" && ticks() == strokes, "and goes up to 60, with the strokes shown as they were");
             setp("Strum Spread", 0.2f); run(300);
             setp("Strum On", 0.0f); run(300);
+            check(ticks() == 0 && grid("Chords") == before, "switched off, the Chords display is as it was");
         }
     }
 

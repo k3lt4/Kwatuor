@@ -25,9 +25,9 @@
 // and then reads Redo until a setting is changed by hand.
 //
 // Fav: the star key keeps the current state (the idea and the settings that shape it) in one of ten slots.
-// A tile on the FAV page recalls it on the next bar line; with Edit lit the tiles show a cross that removes one
-// (and a tile no longer recalls). The star is blue while the current state is a Fav and grey when all ten slots are full. Under each tile is its
-// name: two random music words ("Deep Riff"), given when it is kept, so that it can be told from the others.
+// A row on the FAV page recalls it on the next bar line; with Edit lit the rows show a cross that removes one
+// (and a row no longer recalls). The star is blue while the current state is a Fav and grey when all ten slots are full.
+// A row shows the Fav's four figures, its style, key and scale, its length and swing, and when it was kept.
 //
 // Kit: each of the eight drum sounds goes out on its own note, set on the DRUMS page. A cell there selects
 // a sound and plays it; + and - move it by a note; three keys fill all eight (in a row from 36, the MPC's default
@@ -56,7 +56,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <cctype>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -119,7 +122,7 @@ enum ParamIndex
     kFavRecall,                        // x10 push button: recall this slot; stays lit until it lands on the bar line
     kFavDel = kFavRecall + kFavSlots, // x10 push button: remove this Fav
     kFavTile = kFavDel + kFavSlots,    // x40 display, slot * 4 + track: 0 empty, else 1 + that track's pad pattern
-    kFavName = kFavTile + kFavSlots * kTracks,   // x10 display: its text is the Fav's name; the number only counts changes
+    kFavName = kFavTile + kFavSlots * kTracks,   // x10 display: its text is the first line of a Fav's row (style, key, scale); the number only counts changes
     kKitNote = kFavName + kFavSlots,    // x8 int 0..127: the note each drum sound is sent on (Kick, Snare, Hat, Open, Perc 1..4)
     kKitCell = kKitNote + kDrumPads,    // x8 push button, lit on the selected sound; a press selects it and plays it
     kKitUp = kKitCell + kDrumPads,      // push button: the selected sound one note up
@@ -177,7 +180,13 @@ enum ParamIndex
     kSubChUp,                           // stepper keys for it
     kSubChDown,
     kSubFollow,                         // 0..100: how much of the bass line the sub plays, from held roots to every note. Saved, not in a Fav
-    kNumParams
+    kSubGrid,                           // x64 display: the sub's notes in the Bass display, laid out as the Bass's own (kGrid)
+    kStrumTick = kSubGrid + kGridCols * kPitchNibs,   // x16 display: the strum's strokes along the foot of the Chords display: 0 none, 1 down, 2 up
+    kFavInfo = kStrumTick + kGridCols,   // x10 display: its text is the second line of a Fav's row (length, swing); the number only counts changes
+    kFavDate = kFavInfo + kFavSlots,    // x10 display: its text is the day the Fav was kept
+    kFavTime = kFavDate + kFavSlots,    // x10 display: its text is the time of day it was kept
+    kFavRing = kFavTime + kFavSlots,    // x10 display, the ring round a Fav's row: 0 none, 1 the current state is this Fav, 2 its recall waits for the bar line
+    kNumParams = kFavRing + kFavSlots
 };
 inline int secLookParam(int section) { return section < kFirstSections ? kSecLook + section : kSecLookMore + section - kFirstSections; }
 
@@ -298,7 +307,7 @@ struct Snapshot
 {
     IdeaState idea;
     float     values[kSnapValues] = {};
-    char      name[kNameSize] = {};   // two random words; empty (a damaged project): show key and style
+    char      name[kNameSize] = {};   // a Fav: '@' and the time it was kept, in seconds since 1970. Anything else (a name, as Favs once had): no date
 };
 struct Favs
 {
@@ -327,8 +336,6 @@ constexpr int kKitPresets[3][kDrumPads] = {
     {36, 37, 38, 39, 40, 41, 42, 43},      // in a row
     {37, 36, 42, 82, 40, 38, 46, 44},      // MPC default pad notes, A01..A08
     {36, 38, 42, 46, 39, 45, 56, 49}};     // General MIDI: kick, snare, closed hat, open hat, clap, low tom, cowbell, crash
-// A Fav's name is one of each: 32 x 32 = 1024 names, all to do with music. Short words (4 and 5 letters at most), so
-// that the name fits its window.
 // The Gate and Long Notes a style brings when it is chosen, for Bass, Chords and Melody (%). First settings, by ear.
 struct StyleShape { float gate[kTracks - 1], longNotes[kTracks - 1]; };
 // The tempi a style is at home in, in BPM, in the order of kStyles. Half and double time count too (tempoLook).
@@ -370,10 +377,6 @@ constexpr StyleShape kStyleShape[kNumStyles] = {
     {{ 90, 100, 70}, {35, 30, 35}},   // Chill: everything long
 };
 
-constexpr const char* kNameFirst[32] = {"Slow", "Fast", "Loud", "Soft", "Deep", "High", "Low", "Dark", "Warm", "Cool", "Wild", "Lazy", "Dry", "Wet", "Raw", "Fat",
-                                        "Thin", "Big", "Tiny", "Odd", "Late", "Lush", "Dub", "Acid", "Jazz", "Funk", "Soul", "Punk", "Folk", "Trap", "Blue", "Neon"};
-constexpr const char* kNameSecond[32] = {"Riff", "Loop", "Beat", "Drum", "Bass", "Horn", "Bell", "Echo", "Tape", "Tune", "Note", "Chord", "Hook", "Vamp", "Jam", "Mix",
-                                         "Fill", "Lick", "Break", "Drop", "Verse", "Coda", "Tone", "Hum", "Clap", "Kick", "Snare", "Synth", "Vibe", "Swing", "Pulse", "Wave"};
 // Requests from the worker thread (which watches the keys) to the audio thread (which owns the state).
 constexpr uint64_t kReqRand = 1ull, kReqFav = 1ull << 4, kReqCancel = 1ull << 5, kReqRecall = 1ull << 6, kReqDel = 1ull << 16,
                    kReqPlay = 1ull << 26, kReqKitUp = 1ull << 34, kReqKitDown = 1ull << 35, kReqPreset = 1ull << 36, kReqUndo = 1ull << 39,
@@ -534,6 +537,24 @@ public:
         addParam(mpc::boolParam("sub_ch_up", "Sub Channel +", false));
         addParam(mpc::boolParam("sub_ch_down", "Sub Channel -", false));
         addParam(mpc::floatParam("sub_follow", "Sub Follow", 0.0f, 100.0f, kDefFollow, "", 0));
+        for (int col = 0; col < kGridCols; ++col)
+            for (int nib = 0; nib < kPitchNibs; ++nib)
+            {
+                char id[24], name[32];
+                std::snprintf(id, sizeof id, "sub_g%02d%c", col + 1, 'a' + nib);
+                std::snprintf(name, sizeof name, "Sub Grid %d%c", col + 1, 'a' + nib);
+                addParam(mpc::intParam(id, name, 0, 15, 0, ""));
+            }
+        for (int col = 0; col < kGridCols; ++col)
+            addParam(mpc::intParam(("strum_t" + std::to_string(col + 1)).c_str(), ("Strum Tick " + std::to_string(col + 1)).c_str(), 0, 2, 0, ""));
+        for (const char* what : {"Info", "Date", "Time"})
+            for (int s = 0; s < kFavSlots; ++s)
+            {
+                std::string id = "fav" + std::to_string(s + 1) + "_" + what;
+                id[id.size() - 4] = (char)std::tolower((unsigned char)what[0]);
+                addParam(mpc::intParam(id.c_str(), ("F" + std::to_string(s + 1) + " " + what).c_str(), 0, 999, 0, ""));
+            }
+        for (int s = 0; s < kFavSlots; ++s) addParam(mpc::intParam(("fav" + std::to_string(s + 1) + "_ring").c_str(), ("F" + std::to_string(s + 1) + " Ring").c_str(), 0, 2, 0, ""));
         for (int t = 0; t < kTracks; ++t)
         {
             steppers_[3 * t]     = {kChannel + t, kChanUp + t,   kChanDown + t,   0, 15};
@@ -594,6 +615,8 @@ public:
         for (auto& c : chordShown_) c.store(0);
         for (auto& track : gridShown_) for (auto& g : track) g.store(0);
         for (auto& g : counterShown_) g.store(0);
+        for (auto& g : subShown_) g.store(0);
+        for (auto& g : strumShown_) g.store(0);
         for (auto& l : lengthShown_) l.store(4 * kStepsPerBar);
 
         alsa_.open("Kwatuor");   // not in process(): this allocates and talks to the kernel
@@ -830,15 +853,43 @@ public:
             }
             return true;
         }
-        if (index >= kFavName && index < kFavName + kFavSlots)   // a Fav's name; UI thread
+        // A Fav's row on the FAV page, four texts; UI thread. Style, key and scale; length and swing; the day and
+        // the time it was kept, which give way to the cross while Edit is lit.
+        const int favLine = index >= kFavName && index < kFavName + kFavSlots ? 0 : (index >= kFavInfo && index < kFavTime + kFavSlots ? 1 + (index - kFavInfo) / kFavSlots : -1);
+        if (favLine >= 0)
         {
             static const char* kKeys[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-            const int slot = index - kFavName;
-            std::lock_guard<std::mutex> lock(shadowMutex_);
-            if (slot >= shadowFavs_.favCount) { out = " "; return true; }
-            const Snapshot& sn = shadowFavs_.fav[slot];
-            if (sn.name[0]) out = sn.name;
-            else out = std::string(kKeys[mpc::clamp((int)std::lround(sn.values[1]), 0, 11)]) + " " + kStyles[mpc::clamp((int)std::lround(sn.values[3]), 0, kNumStyles - 1)].name;
+            static const char* kMonths[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+            const int slot = favLine ? (index - kFavInfo) % kFavSlots : index - kFavName;
+            const auto value = [](const Snapshot& sn, int param) { for (int i = 0; i < kSnapShared; ++i) if (snapParam(i) == param) return sn.values[i]; return 0.0f; };
+            char line[48] = " ";
+            {
+                std::lock_guard<std::mutex> lock(shadowMutex_);
+                if (slot < shadowFavs_.favCount)
+                {
+                    const Snapshot& sn = shadowFavs_.fav[slot];
+                    if (favLine == 0)
+                        std::snprintf(line, sizeof line, "%s  %s %s", kStyles[mpc::clamp((int)std::lround(value(sn, kStyle)), 0, kNumStyles - 1)].name,
+                                      kKeys[mpc::clamp((int)std::lround(value(sn, kKey)), 0, 11)], kScales[mpc::clamp((int)std::lround(value(sn, kScale)), 0, 19)].name);
+                    else if (favLine == 1)
+                    {
+                        const int bars = mpc::clamp((int)std::lround(value(sn, kLength)), 1, 16);
+                        std::snprintf(line, sizeof line, "%d %s  SWING %d", bars, bars == 1 ? "BAR" : "BARS", mpc::clamp((int)std::lround(value(sn, kSwing)), 50, 75));
+                    }
+                    else if (sn.name[0] == '@' && !getBool(kFavEdit))
+                    {
+                        const std::time_t when = (std::time_t)std::strtoll(sn.name + 1, nullptr, 10);
+                        std::tm tm{};
+                        if (when > 0 && localtime_r(&when, &tm))
+                        {
+                            if (favLine == 2) std::snprintf(line, sizeof line, "%d %s %d", tm.tm_mday, kMonths[tm.tm_mon % 12], 1900 + tm.tm_year);
+                            else std::snprintf(line, sizeof line, "%02d:%02d", tm.tm_hour, tm.tm_min);
+                        }
+                    }
+                }
+            }
+            for (char* c = line; *c; ++c) *c = (char)std::toupper((unsigned char)*c);
+            out = line;
             return true;
         }
         if (index >= kChord && index < kChord + kChordCells)   // a bar's chord, or its two
@@ -882,7 +933,7 @@ public:
     }
 
     // "TSR8": the current idea (the shared harmony seed, and per track eight seeds, the anchor, a step map and a tile number),
-    // then the Favs: how many values a snapshot has, how many Favs, and per Fav its idea, its values and its name.
+    // then the Favs: how many values a snapshot has, how many Favs, and per Fav its idea, its values and the time it was kept.
     // After the Favs, the slots of MAIN: 'S', how many there are, which of them hold a state (one bit each), and those
     // states as a Fav's. A project saved before the slots existed ends with the Favs; an earlier version skips them.
     // "TSR7" is the same with a step map of eight bars: it is read, and the map repeats for the bars after them.
@@ -996,7 +1047,7 @@ private:
         info.name         = "Kwatuor";
         info.vendor       = "Kelta";   // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);   // must match plugin.json "uid"
-        info.version      = 1000;   // 1.0.0
+        info.version      = 1100;   // 1.1.0
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -1144,16 +1195,10 @@ private:
         if ((req & kReqFav) && favs_.favCount < kFavSlots)   // full: the star is greyed and keeps nothing
         {
             Snapshot sn = snapshotNow();
-            for (int attempt = 0; attempt < 8; ++attempt)   // a name no other Fav has, if eight tries find one
-            {
-                const uint32_t r = nextRandom();
-                std::snprintf(sn.name, kNameSize, "%s %s", kNameFirst[r & 31u], kNameSecond[(r >> 5) & 31u]);
-                bool taken = false;
-                for (int i = 0; i < favs_.favCount; ++i) taken = taken || std::strcmp(favs_.fav[i].name, sn.name) == 0;
-                if (!taken) break;
-            }
+            std::snprintf(sn.name, kNameSize, "@%lld", (long long)std::time(nullptr));   // when it was kept
             pushFront(favs_.fav, favs_.favCount, kFavSlots, sn);
             saved_ = true;
+            favNow_ = 0;
             favsChanged();
         }
         const bool edit = getBool(kFavEdit);
@@ -1247,6 +1292,7 @@ private:
         undo_ = before; haveUndo_ = true;
         redo_ = s == kUndoSlot && !redo_;
         saved_ = s < kUndoSlot;
+        favNow_ = s;
         liveSlot_ = live;
         lastStyle_ = mpc::clamp(getInt(kStyle), 0, kNumStyles - 1);   // the recalled knob values stand
         absorb();
@@ -1306,6 +1352,7 @@ private:
         waitShown_.store((pendingRecall_ >= 0 ? kAllTracks : pendingMask_) | staleMask_, std::memory_order_relaxed);
         undoShown_.store(!haveUndo_ ? 0 : (redo_ ? 2 : 1), std::memory_order_relaxed);
         starShown_.store(favs_.favCount >= kFavSlots ? 2 : (saved_ ? 1 : 0), std::memory_order_relaxed);
+        favNowShown_.store(saved_ ? favNow_ : -1, std::memory_order_relaxed);
         slotShown_.store((uint32_t)slots_.filled | ((uint32_t)(liveSlot_ + 1) << 8) | ((uint32_t)(pendingRecall_ >= kLiveBase ? pendingRecall_ - kLiveBase + 1 : 0) << 12), std::memory_order_relaxed);
     }
 
@@ -1360,6 +1407,8 @@ private:
         }
         const bool counterOn = getBool(kCounterOn);   // the Melody display shows the counter-melody only while it plays
         if (counterOn != counterDrawn_) publishGrid(kMelody);
+        if (getBool(kSubOn) != subDrawn_) publishGrid(kBass);       // likewise the sub in the Bass display
+        if (getBool(kStrumOn) != strumDrawn_) publishGrid(kChords); // and the strum's strokes in the Chords display
         return stale;
     }
 
@@ -1384,32 +1433,48 @@ private:
 
     // Audio thread: a track's pattern as lit dots, a mask per step, for the note displays. Drums: a bit per sound.
     // The others: a bit per row, the track's lowest note on row 0 and its highest on the top row (or lower, when the
-    // track spans less than the rows there are); a note lights its row for as long as it sounds.
+    // track spans less than the rows there are); a note lights its row for as long as it sounds. A second voice that
+    // plays (the sub, the counter-melody) shares the rows, so the display spans both. While the strum plays, the
+    // Chords display keeps its foot row for the strokes and the chords take the rows above it.
     void publishGrid(int t)
     {
         const Pattern& p = patterns_[t];
         const int length = mpc::clamp(p.length, kStepsPerBar, kMaxSteps);
-        const bool counter = t == kMelody && getBool(kCounterOn);   // the two voices share the rows: the display spans both
+        const bool counter = t == kMelody && getBool(kCounterOn), sub = t == kBass && getBool(kSubOn), strum = t == kChords && getBool(kStrumOn);
         if (t == kMelody) counterDrawn_ = counter;
+        if (t == kBass) subDrawn_ = sub;
+        if (t == kChords) strumDrawn_ = strum;
+        const Pattern* second = counter ? &counter_ : sub ? &sub_ : nullptr;
         uint16_t rows[kMaxSteps] = {}, under[kMaxSteps] = {};
         int lo = 127, hi = 0;
         for (int i = 0; i < length; ++i) for (int v = 0; v < p.steps[i].count; ++v) { lo = std::min(lo, (int)p.steps[i].note[v]); hi = std::max(hi, (int)p.steps[i].note[v]); }
-        if (counter) for (int i = 0; i < length; ++i) if (counter_.steps[i].count) { lo = std::min(lo, (int)counter_.steps[i].note[0]); hi = std::max(hi, (int)counter_.steps[i].note[0]); }
-        const int span = std::max(kPitchRows - 1, hi - lo);
+        if (second) for (int i = 0; i < length; ++i) if (second->steps[i].count) { lo = std::min(lo, (int)second->steps[i].note[0]); hi = std::max(hi, (int)second->steps[i].note[0]); }
+        const int foot = strum ? 1 : 0, top = kPitchRows - 1 - foot;
+        const int span = std::max(top, hi - lo);
         const auto draw = [&](const Step& st, int i, uint16_t* into)
         {
             for (int v = 0; v < st.count; ++v)
             {
                 if (t == kDrums) { into[i] |= (uint16_t)(1u << mpc::clamp(st.note[v] - kDrumBaseNote, 0, kDrumPads - 1)); continue; }
-                const uint16_t bit = (uint16_t)(1u << mpc::clamp(((int)st.note[v] - lo) * (kPitchRows - 1) / span, 0, kPitchRows - 1));
+                const uint16_t bit = (uint16_t)(1u << (foot + mpc::clamp(((int)st.note[v] - lo) * top / span, 0, top)));
                 const int steps = mpc::clamp((int)std::floor(st.gate + 0.2f), 1, length);
                 for (int k = 0; k < steps; ++k) into[(i + k) % length] |= bit;
             }
         };
         for (int i = 0; i < length; ++i) draw(p.steps[i], i, rows);
-        if (counter) for (int i = 0; i < length; ++i) draw(counter_.steps[i], i, under);
+        if (second) for (int i = 0; i < length; ++i) draw(second->steps[i], i, under);
         for (int i = 0; i < kMaxSteps; ++i) gridShown_[t][i].store(i < length ? rows[i] : (uint16_t)0, std::memory_order_relaxed);
-        if (t == kMelody) for (int i = 0; i < kMaxSteps; ++i) counterShown_[i].store(i < length ? (uint16_t)(under[i] & ~rows[i]) : (uint16_t)0, std::memory_order_relaxed);
+        if (t == kMelody || t == kBass)
+        {
+            std::atomic<uint16_t>* shown = t == kMelody ? counterShown_ : subShown_;
+            for (int i = 0; i < kMaxSteps; ++i) shown[i].store(i < length ? (uint16_t)(under[i] & ~rows[i]) : (uint16_t)0, std::memory_order_relaxed);
+        }
+        if (t == kChords)
+            for (int i = 0; i < kMaxSteps; ++i)
+            {
+                const Stroke& st = strum_.steps[wrap(i, strum_.length)];
+                strumShown_[i].store(strum && i < length && st.count ? (uint8_t)(st.up ? 2 : 1) : (uint8_t)0, std::memory_order_relaxed);
+            }
         lengthShown_[t].store(length, std::memory_order_relaxed);
     }
 
@@ -1577,10 +1642,11 @@ private:
                 show(kFavCross + i, edit && favShown_[i][0].load(std::memory_order_relaxed) ? 1.0f : 0.0f, 0.5f);
             }
             // A recall key stays lit while its state waits for the bar line. Pressing it again cancels.
-            const int waitingSlot = recallShown_.load(std::memory_order_relaxed);
+            const int waitingSlot = recallShown_.load(std::memory_order_relaxed), favNow = favNowShown_.load(std::memory_order_relaxed);
             for (int s = 0; s < kFavSlots; ++s)
             {
                 const uint32_t bit = 1u << s;
+                show(kFavRing + s, waitingSlot == s ? 2.0f : (favNow == s ? 1.0f : 0.0f), 0.5f);
                 const bool on = getBool(kFavRecall + s);
                 const auto putOut = [&] { set(kFavRecall + s, 0.0f); notifyHostParameterChanged(kFavRecall + s); recallLit_ &= ~bit; };
                 if (skip) { if (on) putOut(); recallLit_ &= ~bit; }
@@ -1626,12 +1692,17 @@ private:
             else if (keyFlash_ > 0) --keyFlash_;
             show(kKeyInLamp, !getBool(kKeyIn) ? 0.0f : (keyFlash_ > 0 ? 2.0f : 1.0f), 0.5f);
             if (req) requests_.fetch_or(req, std::memory_order_relaxed);
-            // A name is the text of its parameter: move the number so that the host asks for the text again.
+            // A Fav's row is the text of four parameters: move their number so that the host asks for the text again,
+            // when the Favs changed and when Edit did (the date and the time make room for the cross).
             const uint32_t gen = shadowGen_.load(std::memory_order_relaxed);
-            if (gen != shownGen_)
+            const bool editNow = getBool(kFavEdit);
+            if (gen != shownGen_ || editNow != editShown_)
             {
                 shownGen_ = gen;
-                for (int i = 0; i < kFavSlots; ++i) { set(kFavName + i, (float)(gen % 1000u)); notifyHostParameterChanged(kFavName + i); }
+                editShown_ = editNow;
+                textTick_ = (textTick_ + 1u) % 1000u;
+                for (int first : {(int)kFavName, (int)kFavInfo, (int)kFavDate, (int)kFavTime})
+                    for (int i = 0; i < kFavSlots; ++i) { set(first + i, (float)textTick_); notifyHostParameterChanged(first + i); }
             }
             if (notifySnap_.exchange(false, std::memory_order_relaxed))   // the audio thread changed settings: tell the host
                 for (int i = 0; i < kSnapValues; ++i) notifyHostParameterChanged(snapParam(i));
@@ -1740,9 +1811,10 @@ private:
                     const unsigned mask = gridShown_[t][bar * kStepsPerBar + col].load(std::memory_order_relaxed);
                     for (int nib = 0; nib < (t == kDrums ? kDrumNibs : kPitchNibs); ++nib)
                         show(kGrid + gridParamOffset(t, col, nib), (float)((mask >> (4 * nib)) & 15u), 0.5f);
-                    if (t != kMelody) continue;
-                    const unsigned under = counterShown_[bar * kStepsPerBar + col].load(std::memory_order_relaxed);
-                    for (int nib = 0; nib < kPitchNibs; ++nib) show(kCounterGrid + col * kPitchNibs + nib, (float)((under >> (4 * nib)) & 15u), 0.5f);
+                    if (t == kChords) show(kStrumTick + col, (float)strumShown_[bar * kStepsPerBar + col].load(std::memory_order_relaxed), 0.5f);
+                    if (t != kMelody && t != kBass) continue;
+                    const unsigned under = (t == kMelody ? counterShown_ : subShown_)[bar * kStepsPerBar + col].load(std::memory_order_relaxed);
+                    for (int nib = 0; nib < kPitchNibs; ++nib) show((t == kMelody ? kCounterGrid : kSubGrid) + col * kPitchNibs + nib, (float)((under >> (4 * nib)) & 15u), 0.5f);
                 }
                 if (t == kDrums) show(kBarText, (float)(bar * 16 + length / kStepsPerBar - 1), 0.5f);
             }
@@ -1804,16 +1876,19 @@ private:
     Snapshot  undo_;                     // audio thread: the state to go back to
     bool      haveUndo_ = false, redo_ = false;   // redo_: the last thing that landed was an Undo
     bool      saved_ = false;            // the current state is a Fav (the star is blue)
+    int       favNow_ = -1;              // audio thread: which Fav that is, while saved_
     float     lastSnap_[kSnapValues] = {};   // the settings as last seen, to notice a change made by hand
     bool      haveLast_ = false;
     int       lastStyle_ = -1;           // audio thread: the Style last seen, -1 = adopt whatever is set
-    std::atomic<int> undoShown_{0}, starShown_{0};
+    std::atomic<int> undoShown_{0}, starShown_{0}, favNowShown_{-1};
     std::atomic<uint64_t> requests_{0};  // worker -> audio thread: kReq... bits
     std::atomic<int>      recallShown_{-1};
     std::atomic<bool>     notifySnap_{false};
     std::atomic<uint8_t>  favShown_[kFavSlots][kTracks];
     std::atomic<uint32_t> shadowGen_{0};  // counts shadow updates
     uint32_t shownGen_ = 0;              // worker thread only
+    uint32_t textTick_ = 0;              // worker thread only: the number the Favs' text parameters carry
+    bool     editShown_ = false;         // worker thread only
     std::atomic<int>  kitSel_{0};        // the selected drum sound
     int presetLit_ = -1, presetHeld_ = -1, presetHold_ = 0;   // worker thread: the lit Kit preset key
     std::atomic<bool> keyHit_{false};    // audio -> worker: Key in took a note
@@ -1850,6 +1925,7 @@ private:
     Plan     counterPlan_;                          // working memory for it, for the sub and for the strum
     Strum    strum_;                                // the strum of patterns_[kChords] (generateStrum)
     bool     counterDrawn_ = false;                 // whether the Melody display now holds it
+    bool     subDrawn_ = false, strumDrawn_ = false;   // likewise the sub in the Bass display and the strokes in the Chords display
     TrackKey current_[kTracks];
 
     Held     held_[kVoiceSets][kMaxVoices];
@@ -1869,6 +1945,8 @@ private:
     std::atomic<int>  barsShown_{4};                // audio -> worker: the bars those chords cover
     std::atomic<uint16_t> gridShown_[kTracks][kMaxSteps];   // audio -> worker: each track's pattern as lit dots (publishGrid)
     std::atomic<uint16_t> counterShown_[kMaxSteps];         // audio -> worker: the counter-melody in the Melody display, where the Melody itself shows nothing
+    std::atomic<uint16_t> subShown_[kMaxSteps];             // audio -> worker: the sub in the Bass display, likewise
+    std::atomic<uint8_t>  strumShown_[kMaxSteps];           // audio -> worker: the strum's stroke on each step (kStrumTick)
     std::atomic<int>  lengthShown_[kTracks];        // audio -> worker: the steps those cover
     std::atomic<bool> sendTrouble_{false};    // worker -> UI: the MIDI readout says ERR
     unsigned troubleSeen_ = 0;                // worker: the port's trouble count last seen

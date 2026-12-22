@@ -8,9 +8,9 @@ big K in the middle to re-roll all four. An idea can be played as an intro, a ve
 Needs MPC OS 3.10.1 or later with External plugins enabled (Preferences, Enhancements (Beta)).
 Tested on an MPC XL (the 64-bit build) and an MPC Key 37 (the 32-bit build). **4/4 only.**
 
-![Main page](docs/kwatuor-main-0883b131.png)
+![Main page](docs/kwatuor-main-03c2128d.png)
 
-![Drums page](docs/kwatuor-drums-b3b0e534.png)
+![Drums page](docs/kwatuor-drums-af8e6a5c.png)
 
 ## Setup on the MPC
 
@@ -84,9 +84,9 @@ while the MPC records.
 | Pads | Drums | 4..8 | How many drum sounds play: kick, snare and the two hats always, plus up to four percussion |
 | Kit | Drums | a note per sound | Eight pads laid out as on the MPC. Touch a pad to select and hear it, + and − move its note, CHR, MPC and GM fill all eight. Pads beyond the Pads count are greyed |
 | Octave, Notes | Bass, Chords, Melody | −3..+3, 1..4 | Register; chord size or stacked notes |
-| Sub | Bass | switch, 1..16, fader 0..100 | The bass line again an octave down, never below C1, sent on the channel below the key (6 at first). The fader is Follow: at 0 it holds the root of each chord, at 100 it plays every note of the line, in between the strong beats first (50 at first). For a drone alone, set Follow to 0 and point the track at the Sub's channel. It follows the Bass's On key and sections |
+| Sub | Bass | switch, 1..16, fader 0..100 | The bass line again an octave down, never below C1, sent on the channel below the key (6 at first). It shows dimmer in the Bass's display. The fader is Follow: at 0 it holds the root of each chord, at 100 it plays every note of the line, in between the strong beats first (50 at first). For a drone alone, set Follow to 0 and point the track at the Sub's channel. It follows the Bass's On key and sections |
 | Counter | Melody | switch, 1..16, fader 0..100 | A counter-melody: a second voice under the tune, sent on the channel below the key (8 at first). It plays chord notes where the tune holds or rests, follows the Melody's On key and sections, and shows dimmer in the Melody's display. The fader is its own Density: from about a note a bar to about three |
-| Strum | Chords | switch, 1..16 | The chords again as a strummed part, sent on the channel below the key (7 at first): down strokes from the low root up, lighter up strokes on the top three notes, the notes of a stroke a few milliseconds apart. The fader is the Spread, that time in milliseconds for a down stroke (0 to 60, 12 at first; 0 is a plain stab; up strokes are a quarter quicker). The style sets the rhythm; the Chords page's Density sets how many strokes, Motion how much the bars differ, Gate how long they ring. It follows the Chords' On key, Octave and sections |
+| Strum | Chords | switch, 1..16 | The chords again as a strummed part, sent on the channel below the key (7 at first): down strokes from the low root up, lighter up strokes on the top three notes, the notes of a stroke a few milliseconds apart. Its strokes show as ticks along the foot of the Chords' display, bright going down and dim coming up. The fader is the Spread, that time in milliseconds for a down stroke (0 to 60, 12 at first; 0 is a plain stab; up strokes are a quarter quicker). The style sets the rhythm; the Chords page's Density sets how many strokes, Motion how much the bars differ, Gate how long they ring. It follows the Chords' On key, Octave and sections |
 | Phrase | all | display | The bar that plays: 16 steps from left to right, the eight sounds stacked with the kick lowest on Drums, pitch from low to high on the others |
 | K | all | push | Re-roll this track. Lit, in the track's colour, until the new idea lands |
 | Bar | all | display | The bar that plays and how many there are, as 2/4 |
@@ -95,11 +95,13 @@ while the MPC records.
 For bar-long pads: Chords with Gate 100 % and low Density; with Strum on, that is a pad under a strummed rhythm.
 To play back what you recorded from Kwatuor without doubled notes, touch the MIDI key on MAIN (or switch tracks off).
 
-**FAV**: ten kept states. The star on MAIN keeps the current one: the four ideas, the harmony, Style, Key, Scale,
-Length, Harmony, Swing, Velocity, every track's Shape and Setup values and the Kit (not Channel, On or the section). It gets a
-two-word name and four figures of dots, one per track: a variation of an idea keeps its figure, a new idea gets another.
-Touch a Fav to recall it; UNDO on MAIN takes a recall back. EDIT shows a remove key on each Fav: it removes it, for good,
-and while EDIT is lit a Fav does not recall. Favs are saved with the project. The version is printed small at the foot of this page.
+**FAVORITES**: ten kept states, each called a Fav below. The star on MAIN keeps the current one: the four ideas, the harmony, Style, Key, Scale,
+Length, Harmony, Swing, Velocity, every track's Shape and Setup values and the Kit (not Channel, On or the section). Each Fav is
+a row: four small figures of dots, one per track (a variation of an idea keeps its figure, a new idea gets another), then
+its style, key and scale, its length and swing, and the day and time it was kept, by the MPC's clock.
+Touch a Fav to recall it: a thin blue ring waits with it for the bar line, then a full ring stays round it for as long as
+it is what plays. UNDO on MAIN takes a recall back. EDIT shows a remove key on each Fav in place of the date: it
+removes it, for good, and while EDIT is lit a Fav does not recall. Favs are saved with the project. The version is printed small at the foot of this page.
 
 **Q-Links on MAIN** (MPC XL, four banks left to right): Style, Length, Key, Scale / the big K, Harmony, Swing, Velocity /
 the four re-rolls / the four On switches. The MPC keeps Q-Link assignments it has seen before: after a
@@ -158,7 +160,7 @@ Tests, all on the Mac against the native build:
 |---|---|
 | `tests/dump.cpp` | About 900,000 generated patterns: in scale, voice limit, non-empty, how each knob behaves (Dens only adds notes, Gate only lengthens, Notes nest, a re-roll of one track leaves the others alone), and what each section leaves out or adds |
 | `tests/metrics.cpp` | Musical measures per style with thresholds: chord tones on the beat, bass on the root at a chord change, kick and bass together, distinct bars, voice leading, cost |
-| `tests/histhost.cpp` | A small VST host: Fav (keep, name, recall, Edit and remove, the star's states, save and load, the Kit in a Fav), Undo and Redo, Variations, Gate and Long Notes following Style, Kit, Pads, Key in and its echo filter, the wait key and its three modes, sections, the chord strip, the note displays, the 4/4 warning, MIDI Send |
+| `tests/histhost.cpp` | A small VST host: Fav (keep, its row of text, recall, Edit and remove, the star's states, save and load, the Kit in a Fav), Undo and Redo, Variations, Gate and Long Notes following Style, Kit, Pads, Key in and its echo filter, the wait key and its three modes, sections, the chord strip, the note displays, the 4/4 warning, MIDI Send |
 | SDK `host_sim ... test --playing` | Every note-on gets its note-off |
 
 ## Limits
