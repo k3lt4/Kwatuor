@@ -341,7 +341,7 @@ struct StyleShape { float gate[kTracks - 1], longNotes[kTracks - 1]; };
 // The tempi a style is at home in, in BPM, in the order of kStyles. Half and double time count too (tempoLook).
 constexpr int kStyleBpm[kNumStyles][2] = {
     {125, 140}, {118, 128}, {80, 100}, {165, 178}, {130, 150}, {100, 128}, {65, 90},
-    {95, 118}, {110, 160}, {60, 100}, {98, 116}, {88, 100}, {128, 136}, {132, 142}, {85, 115}};
+    {95, 118}, {110, 160}, {60, 100}, {98, 116}, {88, 100}, {128, 136}, {132, 142}, {105, 122}};
 
 // How a tempo sits with a style: 0 it suits it, as it is or read in half or double time; 1 too slow, 2 too fast,
 // towards the nearest of those readings.

@@ -319,13 +319,14 @@ inline const StyleDef kStyles[kNumStyles] = {
  {{"0292029202920292", "0888088808880888", "0078007800780078"}, {75, 12, 6, 2, 3, 2}, 0.0f, 0.9f, kBanKick, {0.8f, 0.8f, 0.8f}, true},
  {1.2f, {0, 3, 3, 0, 0, 0, 0, 0, 0, 2, 1, 3}, true, kColOct, 0.0f, 0.0f, kVoSpread, {0, 2, 1, 3}},
  "9000000000200000", "9000004080880870", 4, true, "8454745484547454", {3, 2, 2, 1}, {4, 1, 1}, 0.6f, 0.2f, 0},
-// Chill (chillout, deep and slow): a soft kick on every beat, a light rim on two and four, hats that lean off the
-// beat, a long low bass on the root, one wide chord with its seventh held for two bars at a time, a sparse tune of
-// few notes with room between them. Straight, and quiet.
+// Chill (chillout, laid back at a walking tempo): a soft kick on one and three or broken around them, never four on
+// the floor, a light rim on four and sometimes two, hats on the off beats with room between them, a long low bass on
+// the root, one wide chord with its seventh held for two bars at a time, a sparse tune of few notes with room between
+// them. Straight, and quiet.
 {"Chill",
- {{"9000900090009000", "9000900090009020", "9000900090000000"},
-  {"0000700000007000", "0000000000007000", "0000700000007002"},
-  "4281428142814281", "0040004000400040", 1, 0.0f, 0.0f, 0.6f, {1, 1, 0, 3, 2},
+ {{"9000000090000000", "9000000000900020", "9000002090000000"},
+  {"0000500000007000", "0000000000007000", "0000000000006002"},
+  "2060106020601060", "0000003000000030", 1, 0.0f, 0.0f, 0.6f, {1, 1, 0, 3, 2},
   {row("0000600000006000"), euc(3, 16, 1, 3), euc(3, 8, 1, 4), euc(3, 8, 1, 4)}, true},
  {{"9000000000600000", "9000000060000030", "9000006000900000"}, {70, 8, 12, 4, 4, 2}, 0.1f, 0.5f, kFreeKick, {6.0f, 4.0f, 2.0f}, true},
  {0.8f, {1, 0, 0, 2, 1, 0, 0, 1, 4, 0, 0, 0}, false, kCol7, 0.0f, 0.3f, kVoSpread, {0, 2, 1, 3}},
